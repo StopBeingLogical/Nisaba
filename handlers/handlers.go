@@ -40,6 +40,15 @@ type syncAllState struct {
 	lastMsg string
 }
 
+// heroicImportState tracks a running Heroic upload import so the sync status
+// box can report progress while the import writes to the database.
+type heroicImportState struct {
+	mu      sync.Mutex
+	running bool
+	lastMsg string
+	errors  []string
+}
+
 // matchFindState tracks a running IGDB candidate search for the match review
 // page. It writes only to match_review, never to games.
 type matchFindState struct {
@@ -90,16 +99,17 @@ type Handler struct {
 	// parsing from embed.FS on every request.
 	pageTmpls map[string]*template.Template
 	// igdb and rawg are lazily initialised on first enrichment run.
-	igdb       *storesync.IGDBClient
-	igdbMu     sync.Mutex
-	rawg       *storesync.RAWGClient
-	rawgMu     sync.Mutex
-	enrichment  enrichState
-	syncAll     syncAllState
-	matchFind   matchFindState
-	matchApply  matchApplyState
-	mysteryPack mysteryPackState
-	dataDir     string
+	igdb         *storesync.IGDBClient
+	igdbMu       sync.Mutex
+	rawg         *storesync.RAWGClient
+	rawgMu       sync.Mutex
+	enrichment   enrichState
+	syncAll      syncAllState
+	heroicImport heroicImportState
+	matchFind    matchFindState
+	matchApply   matchApplyState
+	mysteryPack  mysteryPackState
+	dataDir      string
 }
 
 // New creates a Handler. tmplFS is the embed.FS subtree for templates/.
@@ -225,13 +235,13 @@ func TemplateFuncMap() template.FuncMap {
 		"priorityColor":   priorityColor,
 		"iterate":         iterate,
 		"sparkline":       sparkline,
-		"storeShortLabel":  storeShortLabel,
-		"confidenceLabel":  matchConfidenceLabel,
-		"storeList":        storeList,
+		"storeShortLabel": storeShortLabel,
+		"confidenceLabel": matchConfidenceLabel,
+		"storeList":       storeList,
 		"seq":             seq,
 		"dict":            dict,
-		"add": func(a, b int) int { return a + b },
-		"sub": func(a, b int) int { return a - b },
+		"add":             func(a, b int) int { return a + b },
+		"sub":             func(a, b int) int { return a - b },
 		"pages": func(current, total int) []int {
 			const window = 3
 			start := current - window

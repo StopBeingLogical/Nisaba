@@ -72,6 +72,7 @@
 - Added migration: price_thresholds table with 4 seeded default rows (2026-06-28)
 
 ## handlers/ Changes
+- Heroic upload imports now run as a background job: the Sync status box switches to "Importing Heroic library…" immediately and polls until the import summary appears, instead of blocking for 40–70 seconds with no feedback (2026-12-16)
 - Sync page no longer computes the last install-sync label for the removed Install State card; library page always includes itch.io and Humble Bundle store filters (2026-12-16)
 - Heroic import store mapping recognizes Steam, itch.io and Humble Bundle; library badges cover the new store keys and `storeShortLabel` labels itch.io (2026-12-16)
 - Added `POST /sync/heroic`, which accepts an uploaded Heroic JSON export and imports Epic and Amazon ownership as a `sync_log` type `ownership` run (2026-12-16)

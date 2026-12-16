@@ -12,18 +12,18 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	storesync "nisaba/sync"
 	"nisaba/db"
+	storesync "nisaba/sync"
 )
 
 // syncStatusData is what the sync_status_partial.html template expects.
 type syncStatusData struct {
-	Running      bool
-	Message      string
-	Detail       string
+	Running bool
+	Message string
+	Detail  string
 	// PollURL is the endpoint this status fragment polls while a job runs. Empty
 	// means the sync dashboard's own /sync/status.
-	PollURL string
+	PollURL      string
 	Step         string
 	StepDone     int
 	StepTotal    int
@@ -66,6 +66,10 @@ func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
 	h.syncAll.step = "Starting…"
 	h.syncAll.lastMsg = ""
 	h.syncAll.mu.Unlock()
+	h.heroicImport.mu.Lock()
+	h.heroicImport.lastMsg = ""
+	h.heroicImport.errors = nil
+	h.heroicImport.mu.Unlock()
 
 	logID, _ := h.store.StartSync("full")
 
@@ -275,8 +279,8 @@ func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
 // API client and records install state for the identified device.
 func (h *Handler) SyncInstallState(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		DeviceName string          `json:"device_name"`
-		Platform   string          `json:"platform"`
+		DeviceName string            `json:"device_name"`
+		Platform   string            `json:"platform"`
 		Games      []db.InstallInput `json:"games"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -330,21 +334,21 @@ func (h *Handler) SyncPlaynite(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		Games []struct {
-			ID               string   `json:"id"`
-			Title            string   `json:"title"`
-			Source           string   `json:"source"`
-			StoreID          string   `json:"store_id"`
-			StoreURL         string   `json:"store_url"`
-			PlayTimeMinutes  int      `json:"play_time_minutes"`
-			LastPlayed       string   `json:"last_played"`
-			Windows          bool     `json:"windows"`
-			Mac              bool     `json:"mac"`
-			Linux            bool     `json:"linux"`
-			Developer        string   `json:"developer"`
-			Publisher        string   `json:"publisher"`
-			ReleaseDate      string   `json:"release_date"`
-			Description      string   `json:"description"`
-			ShortDescription string   `json:"short_description"`
+			ID               string `json:"id"`
+			Title            string `json:"title"`
+			Source           string `json:"source"`
+			StoreID          string `json:"store_id"`
+			StoreURL         string `json:"store_url"`
+			PlayTimeMinutes  int    `json:"play_time_minutes"`
+			LastPlayed       string `json:"last_played"`
+			Windows          bool   `json:"windows"`
+			Mac              bool   `json:"mac"`
+			Linux            bool   `json:"linux"`
+			Developer        string `json:"developer"`
+			Publisher        string `json:"publisher"`
+			ReleaseDate      string `json:"release_date"`
+			Description      string `json:"description"`
+			ShortDescription string `json:"short_description"`
 		} `json:"games"`
 	}
 
@@ -450,6 +454,12 @@ func (h *Handler) currentSyncStatus() syncStatusData {
 	enrichMsg := h.enrichment.lastMsg
 	h.enrichment.mu.Unlock()
 
+	h.heroicImport.mu.Lock()
+	heroicRunning := h.heroicImport.running
+	heroicMsg := h.heroicImport.lastMsg
+	heroicErrors := append([]string(nil), h.heroicImport.errors...)
+	h.heroicImport.mu.Unlock()
+
 	switch {
 	case syncAllRunning:
 		return syncStatusData{Running: true, Message: "Full sync running…", Detail: syncAllStep}
@@ -460,6 +470,14 @@ func (h *Handler) currentSyncStatus() syncStatusData {
 			Progress: fmt.Sprintf("%d / %d matched (%d errors)", prog.Matched, prog.Total, prog.Errors),
 			Detail:   fmt.Sprintf("%d games processed", prog.Done),
 		}
+	case heroicRunning:
+		return syncStatusData{
+			Running: true,
+			Message: "Importing Heroic library…",
+			Detail:  "Updating ownership from uploaded Heroic export",
+		}
+	case heroicMsg != "":
+		return syncStatusData{Running: false, LastMessage: heroicMsg, Errors: heroicErrors}
 	case syncAllMsg != "":
 		return syncStatusData{Running: false, LastMessage: syncAllMsg}
 	default:
@@ -553,10 +571,22 @@ func (h *Handler) SyncMysteryPacks(w http.ResponseWriter, r *http.Request) {
 
 // ImportHeroic accepts an uploaded Heroic library JSON export and imports
 // Epic Games, Amazon Games, Steam, itch.io and Humble Bundle ownership from
-// it (GOG is owned by the server-side sync).
+// it (GOG is owned by the server-side sync). The import runs in the background
+// so the Sync page shows a running status immediately and polls for completion.
 func (h *Handler) ImportHeroic(w http.ResponseWriter, r *http.Request) {
 	fail := func(msg string) {
 		h.renderPartial(w, "sync_status_partial.html", syncStatusData{Running: false, LastMessage: msg})
+	}
+
+	h.heroicImport.mu.Lock()
+	already := h.heroicImport.running
+	h.heroicImport.mu.Unlock()
+	if already {
+		h.renderPartial(w, "sync_status_partial.html", syncStatusData{
+			Running: true,
+			Message: "Heroic import already running…",
+		})
+		return
 	}
 
 	if err := r.ParseMultipartForm(16 << 20); err != nil {
@@ -576,37 +606,57 @@ func (h *Handler) ImportHeroic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.heroicImport.mu.Lock()
+	h.heroicImport.running = true
+	h.heroicImport.lastMsg = ""
+	h.heroicImport.errors = nil
+	h.heroicImport.mu.Unlock()
+
 	logID, _ := h.store.StartSync("ownership")
-	result, err := storesync.ImportHeroicLibrary(h.store, data)
-	if err != nil {
-		if logID > 0 {
-			_ = h.store.FinishSync(logID, "failed", 0, 0, err.Error())
+
+	go func() {
+		finish := func(msg string, errs []string) {
+			h.heroicImport.mu.Lock()
+			h.heroicImport.running = false
+			h.heroicImport.lastMsg = msg
+			h.heroicImport.errors = errs
+			h.heroicImport.mu.Unlock()
+			log.Printf("heroic import: %s", msg)
 		}
-		fail("Heroic import failed: " + err.Error())
-		return
-	}
 
-	status := "done"
-	errMsg := ""
-	if len(result.Errors) > 0 {
-		status = "partial"
-		errMsg = fmt.Sprintf("%d errors encountered", len(result.Errors))
-		runID := time.Now().Format(time.RFC3339)
-		_ = h.store.AppendSyncErrors("ownership", runID, result.Errors)
-	}
-	if logID > 0 {
-		_ = h.store.FinishSync(logID, status, result.Added, result.Updated, errMsg)
-	}
-	for _, e := range result.Errors {
-		log.Printf("heroic import: %s", e)
-	}
+		result, err := storesync.ImportHeroicLibrary(h.store, data)
+		if err != nil {
+			if logID > 0 {
+				_ = h.store.FinishSync(logID, "failed", 0, 0, err.Error())
+			}
+			finish("Heroic import failed: "+err.Error(), nil)
+			return
+		}
 
-	h.cleanupWishlistLinks()
-	msg := fmt.Sprintf("Heroic import complete — %d added, %d updated, %d skipped (%d errors)",
-		result.Added, result.Updated, result.Skipped, len(result.Errors))
+		status := "done"
+		errMsg := ""
+		if len(result.Errors) > 0 {
+			status = "partial"
+			errMsg = fmt.Sprintf("%d errors encountered", len(result.Errors))
+			runID := time.Now().Format(time.RFC3339)
+			_ = h.store.AppendSyncErrors("ownership", runID, result.Errors)
+		}
+		if logID > 0 {
+			_ = h.store.FinishSync(logID, status, result.Added, result.Updated, errMsg)
+		}
+		for _, e := range result.Errors {
+			log.Printf("heroic import: %s", e)
+		}
+
+		h.cleanupWishlistLinks()
+		msg := fmt.Sprintf("Heroic import complete — %d added, %d updated, %d skipped (%d errors)",
+			result.Added, result.Updated, result.Skipped, len(result.Errors))
+		finish(msg, result.Errors)
+	}()
+
 	h.renderPartial(w, "sync_status_partial.html", syncStatusData{
-		Running:     false,
-		LastMessage: msg,
-		Errors:      result.Errors,
+		Running: true,
+		Message: "Importing Heroic library…",
+		Detail:  "Updating ownership from uploaded Heroic export",
 	})
 }
