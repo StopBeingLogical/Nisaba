@@ -145,9 +145,9 @@ func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
 
 		h.cleanupWishlistLinks()
 
-		// 3. Pricing — ITAD is authoritative for price, storefront and history.
-		log.Printf("sync-all: step — ITAD pricing")
-		setStep("Fetching ITAD prices…")
+		// 3. Pricing — ITAD only, reduced to an on-sale boolean check.
+		log.Printf("sync-all: step — ITAD on-sale check")
+		setStep("Checking ITAD sale status…")
 		pResult, err := storesync.SyncITADPricing(h.store, func(step string, done, total int) {
 			setStep(fmt.Sprintf("Pricing — %s (%d / %d)", step, done, total))
 		})
@@ -155,35 +155,9 @@ func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
 			log.Printf("sync-all: ITAD pricing skipped: %v", err)
 			pResult = storesync.PricingResult{}
 		}
-		log.Printf("sync-all: ITAD done — %d updated, %d not found, %d errors", pResult.Updated, pResult.NotFound, len(pResult.Errors))
+		log.Printf("sync-all: ITAD done — %d checked, %d not found, %d errors", pResult.Updated, pResult.NotFound, len(pResult.Errors))
 		for _, e := range pResult.Errors {
 			log.Printf("sync-all pricing: %s", e)
-		}
-
-		// GG.deals is retained as a comparison source only — it fills its own
-		// columns and never writes ITAD's.
-		log.Printf("sync-all: step — GG.deals comparison")
-		setStep("Fetching GG.deals comparison prices…")
-		ggResult, ggErr := storesync.SyncGGDealsPricing(h.store, func(step string, done, total int) {
-			setStep(fmt.Sprintf("GG.deals — %s (%d / %d)", step, done, total))
-		})
-		if ggErr != nil {
-			log.Printf("sync-all: GG.deals comparison skipped: %v", ggErr)
-		} else {
-			log.Printf("sync-all: GG.deals comparison done — %d priced, %d not found, %d errors", ggResult.Updated, ggResult.NotFound, len(ggResult.Errors))
-			for _, e := range ggResult.Errors {
-				log.Printf("sync-all gg.deals: %s", e)
-			}
-		}
-
-		log.Printf("sync-all: step — reseller pricing")
-		setStep("Scraping reseller prices for non-Steam entries…")
-		rResult, _ := storesync.SyncResellerPricing(h.store, func(step string, done, total int) {
-			setStep(fmt.Sprintf("Pricing — %s (%d / %d)", step, done, total))
-		})
-		log.Printf("sync-all: resellers done — %d updated, %d not found, %d errors", rResult.Updated, rResult.NotFound, len(rResult.Errors))
-		for _, e := range rResult.Errors {
-			log.Printf("sync-all reseller: %s", e)
 		}
 
 		// 4. Enrichment (only if IGDB is configured)
@@ -260,7 +234,7 @@ func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
 		}
 
 		summary := fmt.Sprintf(
-			"Full sync complete — +%d owned, %d wishlist, %d prices updated%s",
+			"Full sync complete — +%d owned, %d wishlist, %d priced checked%s",
 			ownerResult.Added+heroicAdded, wlResult.Added, pResult.Updated, enrichNote,
 		)
 		finish(summary)

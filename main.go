@@ -236,6 +236,7 @@ func runMigrations(sqlDB *sql.DB) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_sync_errors_type ON sync_errors (sync_type, id DESC)`,
 		`ALTER TABLE wishlist_entries ADD COLUMN best_price_url TEXT`,
+		`ALTER TABLE wishlist_entries ADD COLUMN on_sale INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE wishlist_entries ADD COLUMN gg_deals_price REAL`,
 		`ALTER TABLE wishlist_entries ADD COLUMN gg_deals_url TEXT`,
 		`CREATE TABLE IF NOT EXISTS match_review_rejections (
@@ -350,7 +351,7 @@ func migrateStoreConstraints(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	
+
 	// If the schema still has the CHECK constraint, rebuild the tables.
 	if strings.Contains(sqlText, "CHECK (store IN") {
 		log.Println("Migrating database to remove store CHECK constraints...")

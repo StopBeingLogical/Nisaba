@@ -731,9 +731,8 @@ func (s *Store) ListWishlist(p ListWishlistParams) ([]WishlistRow, error) {
 
 	q := fmt.Sprintf(`
 SELECT w.id, w.library_id, w.title, w.sort_title, w.enrichment_status,
-       w.artwork, w.steam_deck_verified, w.currency,
+       w.artwork, w.steam_deck_verified, w.currency, w.on_sale,
        w.best_current_price, w.best_current_store,
-       w.gg_deals_price, w.gg_deals_url,
        w.historical_low_price, w.historical_low_store,
        w.target_price, w.priority, w.date_added,
        (SELECT GROUP_CONCAT(tag)   FROM wishlist_tags   WHERE wishlist_id = w.id) AS tags,
@@ -756,9 +755,8 @@ WHERE %s ORDER BY %s`, strings.Join(where, " AND "), orderBy)
 		var r WishlistRow
 		if err := rows.Scan(
 			&r.ID, &r.LibraryID, &r.Title, &r.SortTitle, &r.EnrichmentStatus,
-			&r.ArtworkRaw, &r.SteamDeckVerifiedRaw, &r.Currency,
+			&r.ArtworkRaw, &r.SteamDeckVerifiedRaw, &r.Currency, &r.OnSale,
 			&r.BestCurrentPrice, &r.BestCurrentStore,
-			&r.GGDealsPrice, &r.GGDealsURL,
 			&r.HistoricalLowPrice, &r.HistoricalLowStore,
 			&r.TargetPrice, &r.Priority, &r.DateAdded,
 			&r.TagsRaw, &r.StoresRaw,
@@ -1038,9 +1036,8 @@ func (s *Store) GetWishlistDetail(id string) (*WishlistDetailRow, error) {
 	var r WishlistDetailRow
 	err := s.db.QueryRow(`
 SELECT w.id, w.library_id, w.igdb_id, w.title, w.sort_title, w.enrichment_status,
-       w.artwork, w.steam_deck_verified, w.currency,
+       w.artwork, w.steam_deck_verified, w.currency, w.on_sale,
        w.best_current_price, w.best_current_store, w.best_price_url,
-       w.gg_deals_price, w.gg_deals_url,
        w.historical_low_price, w.historical_low_store,
        w.last_price_sync, w.target_price, w.preferred_store,
        w.priority, w.notes, w.date_added,
@@ -1048,9 +1045,8 @@ SELECT w.id, w.library_id, w.igdb_id, w.title, w.sort_title, w.enrichment_status
 FROM wishlist_entries w
 WHERE w.id = ?`, id).Scan(
 		&r.ID, &r.LibraryID, &r.IGDBId, &r.Title, &r.SortTitle, &r.EnrichmentStatus,
-		&r.ArtworkRaw, &r.SteamDeckVerifiedRaw, &r.Currency,
+		&r.ArtworkRaw, &r.SteamDeckVerifiedRaw, &r.Currency, &r.OnSale,
 		&r.BestCurrentPrice, &r.BestCurrentStore, &r.BestPriceURL,
-		&r.GGDealsPrice, &r.GGDealsURL,
 		&r.HistoricalLowPrice, &r.HistoricalLowStore,
 		&r.LastPriceSync, &r.TargetPrice, &r.PreferredStore,
 		&r.Priority, &r.Notes, &r.DateAdded,
@@ -1220,62 +1216,6 @@ LEFT JOIN wishlist_stores ws ON ws.wishlist_id = w.id AND ws.store = 'steam'`)
 	return result, rows.Err()
 }
 
-// WishlistResellerRow is used by the reseller scraper.
-type WishlistResellerRow struct {
-	ID               string
-	Title            string
-	BestCurrentPrice *float64
-}
-
-// ListWishlistForResellerPricing returns wishlist entries that have no Steam
-// App ID — these are not covered by GG.deals and need reseller scraping.
-func (s *Store) ListWishlistForResellerPricing() ([]WishlistResellerRow, error) {
-	rows, err := s.db.Query(`
-SELECT w.id, w.title, w.best_current_price
-FROM wishlist_entries w
-WHERE NOT EXISTS (
-    SELECT 1 FROM wishlist_stores ws
-    WHERE ws.wishlist_id = w.id AND ws.store = 'steam' AND ws.store_id != ''
-)
-ORDER BY w.sort_title ASC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var result []WishlistResellerRow
-	for rows.Next() {
-		var r WishlistResellerRow
-		if err := rows.Scan(&r.ID, &r.Title, &r.BestCurrentPrice); err != nil {
-			return nil, err
-		}
-		result = append(result, r)
-	}
-	return result, rows.Err()
-}
-
-// UpdateWishlistBestPriceIfLower updates best_current_price and store only when
-// the new price is strictly lower than the currently stored value (or there is none).
-// Returns true if the row was actually updated.
-func (s *Store) UpdateWishlistBestPriceIfLower(id string, price float64, store string) (bool, error) {
-	res, err := s.db.Exec(`
-UPDATE wishlist_entries
-SET best_current_price = ?,
-    best_current_store = ?,
-    last_price_sync    = datetime('now')
-WHERE id = ?
-  AND (best_current_price IS NULL OR best_current_price > ?)`,
-		price, store, id, price,
-	)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	if n > 0 {
-		_ = s.InsertWishlistPriceHistory(id, price, store)
-	}
-	return n > 0, nil
-}
-
 // SetWishlistITADId stores the ITAD game UUID for a wishlist entry.
 func (s *Store) SetWishlistITADId(wishlistID, itadID string) error {
 	_, err := s.db.Exec(`UPDATE wishlist_entries SET itad_id = ? WHERE id = ?`, itadID, wishlistID)
@@ -1284,46 +1224,23 @@ func (s *Store) SetWishlistITADId(wishlistID, itadID string) error {
 
 // WishlistPricingUpdate holds price data to write back to a wishlist entry.
 type WishlistPricingUpdate struct {
-	ID                  string
-	BestCurrentPrice    *float64
-	BestCurrentStore    *string
-	BestPriceURL        *string
-	HistoricalLowPrice  *float64
-	HistoricalLowStore  *string
+	ID                 string
+	OnSale             bool
+	BestCurrentPrice   *float64
+	HistoricalLowPrice *float64
 }
 
-// UpdateWishlistPricing writes current and historical-low prices to a wishlist entry
-// and appends a row to the price history log when a current price is present.
+// UpdateWishlistPricing writes the on-sale flag and prices to a wishlist entry.
+// Storefront attribution is deliberately not stored.
 func (s *Store) UpdateWishlistPricing(p WishlistPricingUpdate) error {
 	_, err := s.db.Exec(`
 UPDATE wishlist_entries SET
+    on_sale              = ?,
     best_current_price   = ?,
-    best_current_store   = ?,
-    best_price_url       = ?,
     historical_low_price = ?,
-    historical_low_store = ?,
     last_price_sync      = datetime('now')
 WHERE id = ?`,
-		p.BestCurrentPrice, p.BestCurrentStore, p.BestPriceURL,
-		p.HistoricalLowPrice, p.HistoricalLowStore,
-		p.ID,
-	)
-	if err != nil {
-		return err
-	}
-	if p.BestCurrentPrice != nil && p.BestCurrentStore != nil {
-		_ = s.InsertWishlistPriceHistory(p.ID, *p.BestCurrentPrice, *p.BestCurrentStore)
-	}
-	return nil
-}
-
-// UpdateWishlistGGDealsComparison stores the GG.deals price and the game's
-// GG.deals page URL. ITAD stays authoritative for best_current_* and history;
-// these columns exist only to flag a cheaper listing elsewhere.
-func (s *Store) UpdateWishlistGGDealsComparison(id string, price *float64, url *string) error {
-	_, err := s.db.Exec(`
-UPDATE wishlist_entries SET gg_deals_price = ?, gg_deals_url = ? WHERE id = ?`,
-		price, url, id,
+		p.OnSale, p.BestCurrentPrice, p.HistoricalLowPrice, p.ID,
 	)
 	return err
 }
@@ -1608,9 +1525,8 @@ SELECT
 // wishlistRowColumns is the SELECT column list shared by dashboard wishlist queries.
 const wishlistRowColumns = `
 w.id, w.library_id, w.title, w.sort_title, w.enrichment_status,
-w.artwork, w.steam_deck_verified, w.currency,
+w.artwork, w.steam_deck_verified, w.currency, w.on_sale,
 w.best_current_price, w.best_current_store,
-w.gg_deals_price, w.gg_deals_url,
 w.historical_low_price, w.historical_low_store,
 w.target_price, w.priority, w.date_added,
 (SELECT GROUP_CONCAT(tag)   FROM wishlist_tags   WHERE wishlist_id = w.id) AS tags,
@@ -1629,9 +1545,8 @@ func scanWishlistRows(rows interface {
 		var r WishlistRow
 		if err := rows.Scan(
 			&r.ID, &r.LibraryID, &r.Title, &r.SortTitle, &r.EnrichmentStatus,
-			&r.ArtworkRaw, &r.SteamDeckVerifiedRaw, &r.Currency,
+			&r.ArtworkRaw, &r.SteamDeckVerifiedRaw, &r.Currency, &r.OnSale,
 			&r.BestCurrentPrice, &r.BestCurrentStore,
-			&r.GGDealsPrice, &r.GGDealsURL,
 			&r.HistoricalLowPrice, &r.HistoricalLowStore,
 			&r.TargetPrice, &r.Priority, &r.DateAdded,
 			&r.TagsRaw, &r.StoresRaw,

@@ -173,6 +173,7 @@ CREATE TABLE IF NOT EXISTS wishlist_entries (
     -- Pricing (scalar columns for sorting/display)
     currency            TEXT NOT NULL DEFAULT 'USD',
     itad_id             TEXT,
+    on_sale             INTEGER NOT NULL DEFAULT 0,
     best_current_price  REAL,
     best_current_store  TEXT,
     gg_deals_price      REAL,

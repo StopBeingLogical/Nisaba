@@ -137,22 +137,20 @@ func runScheduledPriceSync(store *db.Store) bool {
 	log.Printf("price sync: starting")
 
 	itad, itadErr := SyncITADPricing(store, nil)
-	gg, ggErr := SyncGGDealsPricing(store, nil)
 
 	status, errMsg := "done", ""
 	switch {
-	case itadErr != nil && ggErr != nil:
-		status, errMsg = "failed", itadErr.Error()+"; "+ggErr.Error()
 	case itadErr != nil:
-		status, errMsg = "partial", itadErr.Error()
-	case ggErr != nil:
-		status, errMsg = "partial", ggErr.Error()
+		status, errMsg = "failed", itadErr.Error()
+	case len(itad.Errors) > 0:
+		status = "partial"
+		errMsg = fmt.Sprintf("%d errors encountered", len(itad.Errors))
 	}
 	if logID > 0 {
 		_ = store.FinishSync(logID, status, 0, itad.Updated, errMsg)
 	}
-	log.Printf("price sync: %s — ITAD %d updated (%d errors), GG.deals %d priced (%d errors)",
-		status, itad.Updated, len(itad.Errors), gg.Updated, len(gg.Errors))
+	log.Printf("price sync: %s — ITAD %d checked (%d errors)",
+		status, itad.Updated, len(itad.Errors))
 	return true
 }
 

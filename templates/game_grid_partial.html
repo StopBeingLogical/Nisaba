@@ -25,10 +25,14 @@
             <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-blue-500/90 text-[9px] font-bold uppercase tracking-wide text-white" title="Downloadable content">DLC</span>
             {{ end }}
 
-            <!-- Store badges (bottom left) -->
-            <div class="absolute bottom-1 left-1 flex gap-0.5">
-                {{ range .OwnedStores }}
-                <span class="store-badge store-{{ . }}"></span>
+            <!-- Store badge(s) (bottom left) -->
+            <div class="absolute bottom-1 left-1 flex items-center gap-1">
+                {{ if eq (len .OwnedStores) 1 }}
+                <span class="store-badge store-{{ index .OwnedStores 0 }}"></span>
+                {{ else if gt (len .OwnedStores) 1 }}
+                <span class="store-badge store-{{ index .OwnedStores 0 }}"></span>
+                <span class="inline-flex items-center justify-center min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-gray-950/85 text-[9px] font-bold text-gray-200"
+                      title="Owned on {{ len .OwnedStores }} stores">{{ len .OwnedStores }}</span>
                 {{ end }}
             </div>
 
@@ -59,9 +63,6 @@
                 {{ end }}
                 {{ if .HasSeparateDLC }}
                 <span class="indicator-dot bg-blue-400" title="Has DLC"></span>
-                {{ end }}
-                {{ if .MultiStoreOwned }}
-                <span class="indicator-dot bg-purple-400" title="Owned on multiple stores"></span>
                 {{ end }}
             </div>
 

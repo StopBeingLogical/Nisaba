@@ -165,10 +165,9 @@ type WishlistRow struct {
 	ArtworkRaw              sql.NullString
 	SteamDeckVerifiedRaw    sql.NullString
 	Currency                string
+	OnSale                  bool
 	BestCurrentPrice        sql.NullFloat64
 	BestCurrentStore        sql.NullString
-	GGDealsPrice            sql.NullFloat64
-	GGDealsURL              sql.NullString
 	HistoricalLowPrice      sql.NullFloat64
 	HistoricalLowStore      sql.NullString
 	TargetPrice             sql.NullFloat64
@@ -197,11 +196,10 @@ type WishlistDetailRow struct {
 	ArtworkRaw           sql.NullString
 	SteamDeckVerifiedRaw sql.NullString
 	Currency             string
+	OnSale               bool
 	BestCurrentPrice     sql.NullFloat64
 	BestCurrentStore     sql.NullString
 	BestPriceURL         sql.NullString
-	GGDealsPrice         sql.NullFloat64
-	GGDealsURL           sql.NullString
 	HistoricalLowPrice   sql.NullFloat64
 	HistoricalLowStore   sql.NullString
 	LastPriceSync        sql.NullString

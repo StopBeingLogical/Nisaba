@@ -71,48 +71,25 @@
         <!-- Left column: pricing + stores + library link -->
         <div class="flex flex-col gap-4 w-72 shrink-0">
 
-            <!-- Price history sparkline -->
-            {{ if .PriceHistory }}
-            <div class="sync-card">
-                <div class="sync-card-title">Price History</div>
-                <div class="flex items-end gap-3">
-                    {{ sparkline .PriceHistory }}
-                    <div class="text-xs text-gray-500">
-                        <div>{{ len .PriceHistory }} data points</div>
-                        <div class="text-gray-600">Oldest → newest</div>
-                    </div>
-                </div>
-            </div>
-            {{ end }}
-
             <!-- Pricing -->
             <div class="sync-card">
                 <div class="sync-card-title">Pricing</div>
-                {{ if .Entry.BestCurrentPrice.Valid }}
-                <div class="flex items-baseline justify-between mb-3">
+                <div class="flex items-center justify-between mb-2">
+                    {{ if .Entry.BestCurrentPrice.Valid }}
                     <span class="text-xl font-bold {{ priceClass .Entry.BestCurrentPrice.Float64 0 }}">
                         ${{ printf "%.2f" .Entry.BestCurrentPrice.Float64 }}
                     </span>
-                    <span class="text-xs text-gray-500">{{ storeShortLabel .Entry.BestCurrentStore.String }}</span>
-                </div>
-                {{ if and .Entry.GGDealsPrice.Valid .Entry.BestCurrentPrice.Valid (lt .Entry.GGDealsPrice.Float64 .Entry.BestCurrentPrice.Float64) }}
-                <div class="flex items-center gap-2 mb-3 px-2 py-1.5 rounded bg-emerald-500/10 border border-emerald-500/20">
-                    <span class="text-xs font-medium text-emerald-400">Cheaper on GG.deals</span>
-                    <span class="text-xs text-gray-400">${{ printf "%.2f" .Entry.GGDealsPrice.Float64 }}</span>
-                    {{ if .Entry.GGDealsURL.Valid }}
-                    <a href="{{ .Entry.GGDealsURL.String }}" target="_blank" rel="noopener"
-                       class="text-xs text-emerald-400 hover:text-emerald-300 ml-auto">GG.deals ↗</a>
+                    {{ else }}
+                    <span class="text-sm text-gray-500 italic">No price</span>
                     {{ end }}
+                    <span class="text-xs px-2 py-0.5 rounded font-medium {{ if .Entry.OnSale }}bg-emerald-500/15 text-emerald-400{{ else }}bg-gray-800 text-gray-500{{ end }}">
+                        {{ if .Entry.OnSale }}On sale{{ else }}Not on sale{{ end }}
+                    </span>
                 </div>
-                {{ end }}
-                {{ if .Entry.BestPriceURL.Valid }}
-                <a href="{{ .Entry.BestPriceURL.String }}" target="_blank" rel="noopener"
-                   class="text-xs text-amber-500 hover:text-amber-400 -mt-2 mb-2 inline-block">View deal ↗</a>
-                {{ end }}
                 {{ if .Entry.HistoricalLowPrice.Valid }}
                 <div class="flex items-center justify-between text-xs text-gray-500 border-t border-gray-800 pt-2">
                     <span>Historical low</span>
-                    <span class="text-gray-400">${{ printf "%.2f" .Entry.HistoricalLowPrice.Float64 }}<span class="text-gray-600 ml-1">{{ storeShortLabel .Entry.HistoricalLowStore.String }}</span></span>
+                    <span class="text-gray-400">${{ printf "%.2f" .Entry.HistoricalLowPrice.Float64 }}</span>
                 </div>
                 {{ end }}
                 {{ if .Entry.TargetPrice.Valid }}
@@ -124,39 +101,7 @@
                 {{ if .Entry.LastPriceSync.Valid }}
                 <div class="text-xs text-gray-700 mt-2">Updated {{ .Entry.LastPriceSync.String }}</div>
                 {{ end }}
-                {{ else }}
-                {{ if .Entry.GGDealsPrice.Valid }}
-                <div class="flex items-baseline justify-between">
-                    <span class="text-xl font-bold {{ priceClass .Entry.GGDealsPrice.Float64 0 }}">${{ printf "%.2f" .Entry.GGDealsPrice.Float64 }}</span>
-                    <span class="text-xs text-gray-500">GG.deals</span>
-                </div>
-                <div class="text-xs text-gray-600 mt-2">No storefront is currently listing this — GG.deals price shown</div>
-                {{ if .Entry.GGDealsURL.Valid }}
-                <a href="{{ .Entry.GGDealsURL.String }}" target="_blank" rel="noopener"
-                   class="text-xs text-amber-500 hover:text-amber-400 mt-2 inline-block">GG.deals ↗</a>
-                {{ end }}
-                {{ else }}
-                <p class="text-xs text-gray-500 italic">No pricing data — may be unreleased or delisted</p>
-                {{ end }}
-                {{ end }}
             </div>
-
-            <!-- Best prices from known stores -->
-            {{ if .LowestPrices }}
-            <div class="sync-card">
-                <div class="sync-card-title">Best Prices</div>
-                <div class="flex flex-col gap-1.5">
-                    {{ range $i, $p := .LowestPrices }}
-                    <div class="flex items-center justify-between text-sm">
-                        <span class="text-xs text-gray-500 w-16">{{ storeShortLabel $p.Store }}</span>
-                        <span class="font-semibold {{ if eq $i 0 }}text-green-400{{ else }}text-gray-300{{ end }}">
-                            ${{ printf "%.2f" $p.Price }}
-                        </span>
-                    </div>
-                    {{ end }}
-                </div>
-            </div>
-            {{ end }}
 
             <!-- Store availability -->
             {{ if .Stores }}
@@ -173,15 +118,6 @@
                             View ↗
                         </a>
                         {{ end }}
-                    </div>
-                    {{ end }}
-                    {{ if .Entry.BestPriceURL.Valid }}
-                    <div class="flex items-center gap-2 text-sm pt-1 border-t border-gray-800">
-                        <span class="flex-1 text-gray-400 text-xs">Best price via</span>
-                        <a href="{{ .Entry.BestPriceURL.String }}" target="_blank" rel="noopener"
-                           class="text-xs px-2 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 hover:text-amber-300 rounded transition font-medium">
-                            {{ storeShortLabel .Entry.BestCurrentStore.String }} ↗
-                        </a>
                     </div>
                     {{ end }}
                 </div>

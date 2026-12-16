@@ -9,6 +9,9 @@
 ---
 
 ## Top-Level Changes (Major only)
+- Wishlist pricing now uses ITAD alone to store an on-sale boolean; GG.deals comparison and reseller scraping are removed, and storefront attribution is no longer shown (2026-12-16)
+- Library tiles owned on multiple stores now show one store badge plus an owned-store count instead of a badge per storefront (2026-12-16)
+- Simplified the Review Queue page: removed the explanatory copy and tightened the rows (2026-12-16)
 - Removed the Install State and Playnite Library Sync sections from the Sync page; Humble Bundle and itch.io now appear in the library Store filter and manual Add Game store selector (2026-12-16)
 - Heroic library export/import now covers Heroic 3.0's new stores as well: Steam, itch.io and Humble Bundle (alongside Epic Games and Amazon Games). Not-connected stores in Heroic's cache are skipped with a message instead of failing the export (2026-12-16)
 - Added `scripts/export-heroic.sh` wrapper that finds the local Heroic cache directory and runs `export_heroic_library.py` (2026-12-16)
@@ -44,6 +47,7 @@
 - Added 3 lowest prices display on wishlist detail pages (2026-06-28)
 
 ## db/ Changes
+- Added additive `wishlist_entries.on_sale` column and dropped GG.deals comparison/reseller price writers; pricing updates no longer store a storefront or append price history (2026-12-16)
 - Added additive `games.is_dlc` column and wired `HasSeparateDLC` to real DLC contents/children so the library "Has DLC" indicator renders (2026-12-16)
 - DLC identification is now library-wide: shared title detection runs on every `InsertGame` path, existing rows are backfilled at startup, and the library has a DLC quick filter (2026-12-16)
 - `match_review_candidates` stores the ranked candidates behind the shortlist; `enrichment_queue` is dropped as write-only dead code (2026-09-17)
@@ -72,6 +76,7 @@
 - Added migration: price_thresholds table with 4 seeded default rows (2026-06-28)
 
 ## handlers/ Changes
+- Full sync pricing step is now a single ITAD on-sale check; GG.deals and reseller steps removed (2026-12-16)
 - Heroic upload imports now run as a background job: the Sync status box switches to "Importing Heroic library…" immediately and polls until the import summary appears, instead of blocking for 40–70 seconds with no feedback (2026-12-16)
 - Sync page no longer computes the last install-sync label for the removed Install State card; library page always includes itch.io and Humble Bundle store filters (2026-12-16)
 - Heroic import store mapping recognizes Steam, itch.io and Humble Bundle; library badges cover the new store keys and `storeShortLabel` labels itch.io (2026-12-16)
@@ -100,6 +105,7 @@
 - Added 3 lowest prices display to wishlist detail page (2026-06-28)
 
 ## sync/ Changes
+- ITAD pricing records `on_sale` from the deal's `cut` and no longer stores storefront names or deal URLs; removed `sync/ggdeals.go` pricing sync, `sync/resellers.go`, `sync/allkeyshop.go` and `sync/chromeclient.go` (2026-12-16)
 - Heroic importer now accepts Steam, itch.io and Humble Bundle entries; GOG remains skipped in favour of the daily server sync (2026-12-16)
 - Replaced the dead three-file Heroic importer with a parser for the flat Heroic JSON export; GOG entries are skipped because the daily server sync owns that store (2026-12-16)
 - `altNameGames` asks IGDB's separate `alternative_names` endpoint and resolves the hits to games; `SearchGame` consults it only after every name-based form has failed, so two requests are paid only by rows that would otherwise come back empty. Measured 10 of 55 recovered, 3 exact — and 2 wrong, because the store's `Football Manager 2024 Pre-game editor` is a tool that the index maps to the game (2026-09-17)

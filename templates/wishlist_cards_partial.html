@@ -42,22 +42,16 @@
         <!-- Caption -->
         <div class="p-2 flex flex-col gap-0.5 min-w-0">
             <div class="text-xs font-medium leading-tight truncate group-hover:text-amber-400 transition">{{ .Title }}</div>
+            {{ if .OnSale }}
+            <div class="text-xs px-1.5 py-0.5 self-start rounded font-medium bg-emerald-500/15 text-emerald-400">On sale</div>
+            {{ end }}
             {{ if .BestCurrentPrice.Valid }}
             <div class="text-sm font-semibold {{ priceClass .BestCurrentPrice.Float64 0 }}">${{ printf "%.2f" .BestCurrentPrice.Float64 }}</div>
-            <div class="text-xs text-gray-500 truncate">{{ storeShortLabel .BestCurrentStore.String }}</div>
-            {{ if and .GGDealsPrice.Valid .BestCurrentPrice.Valid (lt .GGDealsPrice.Float64 .BestCurrentPrice.Float64) }}
-            <div class="text-xs px-1.5 py-0.5 self-start rounded font-medium bg-emerald-500/15 text-emerald-400">Cheaper on GG.deals</div>
-            {{ end }}
             {{ if .HistoricalLowPrice.Valid }}
-            <div class="text-xs text-gray-600">Low ${{ printf "%.2f" .HistoricalLowPrice.Float64 }} <span class="text-gray-700">{{ storeShortLabel .HistoricalLowStore.String }}</span></div>
+            <div class="text-xs text-gray-600">Low ${{ printf "%.2f" .HistoricalLowPrice.Float64 }}</div>
             {{ end }}
             {{ else }}
-            {{ if .GGDealsPrice.Valid }}
-            <div class="text-sm font-semibold {{ priceClass .GGDealsPrice.Float64 0 }}">${{ printf "%.2f" .GGDealsPrice.Float64 }}</div>
-            <div class="text-xs text-gray-500 truncate">GG.deals</div>
-            {{ else }}
-            <div class="text-xs text-gray-600 italic">Not listed</div>
-            {{ end }}
+            <div class="text-xs text-gray-600 italic">No price</div>
             {{ end }}
         </div>
 

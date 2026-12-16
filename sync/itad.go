@@ -30,8 +30,8 @@ type PricingResult struct {
 }
 
 // SyncITADPricing looks up ITAD game IDs in bulk for wishlist entries that
-// don't have one cached, then batch-fetches current best price, the storefront
-// offering it, the deal URL, and the historical low.
+// don't have one cached, then batch-fetches the current price, whether the game
+// is on sale, and the historical low. Storefront attribution is not stored.
 // progress is called with (step label, done count, total count) as work advances;
 // it may be nil.
 func SyncITADPricing(store *db.Store, progress func(step string, done, total int)) (PricingResult, error) {
@@ -145,14 +145,10 @@ func SyncITADPricing(store *db.Store, progress func(step string, done, total int
 			update := db.WishlistPricingUpdate{ID: entry.ID}
 			if p.Current != nil {
 				update.BestCurrentPrice = &p.Current.Price.Amount
-				update.BestCurrentStore = &p.Current.Shop.Name
-				if p.Current.URL != "" {
-					update.BestPriceURL = &p.Current.URL
-				}
+				update.OnSale = p.Current.Cut > 0
 			}
 			if p.Lowest != nil {
 				update.HistoricalLowPrice = &p.Lowest.Price.Amount
-				update.HistoricalLowStore = &p.Lowest.Shop.Name
 			}
 			if err := store.UpdateWishlistPricing(update); err != nil {
 				result.Errors = append(result.Errors, fmt.Sprintf("update %s: %v", entry.ID, err))
@@ -172,13 +168,15 @@ func SyncITADPricing(store *db.Store, progress func(step string, done, total int
 type itadPriceEntry struct {
 	ID      string `json:"id"`
 	Current *struct {
-		Shop  struct{ Name string `json:"name"` } `json:"shop"`
-		Price struct{ Amount float64 `json:"amount"` } `json:"price"`
-		URL   string `json:"url"`
+		Price struct {
+			Amount float64 `json:"amount"`
+		} `json:"price"`
+		Cut int `json:"cut"`
 	} `json:"current"`
 	Lowest *struct {
-		Shop  struct{ Name string `json:"name"` } `json:"shop"`
-		Price struct{ Amount float64 `json:"amount"` } `json:"price"`
+		Price struct {
+			Amount float64 `json:"amount"`
+		} `json:"price"`
 	} `json:"lowest"`
 }
 
