@@ -141,6 +141,10 @@ func main() {
 		// Sync
 		r.Get("/sync", h.SyncPanel)
 		r.Post("/sync/all", h.SyncAll)
+		r.Post("/sync/ownership", h.SyncOwnershipOnly)
+		r.Post("/sync/wishlist", h.SyncWishlistOnly)
+		r.Post("/sync/enrichment", h.SyncEnrichmentOnly)
+		r.Post("/sync/pricing", h.SyncPricingOnly)
 		r.Post("/sync/install", h.SyncInstallState)
 		r.Post("/sync/heroic", h.ImportHeroic)
 
@@ -251,7 +255,59 @@ func runMigrations(sqlDB *sql.DB) error {
 			}
 		}
 	}
+	if err := migrateSyncLogTypes(sqlDB); err != nil {
+		return err
+	}
 	return migrateStoreConstraints(sqlDB)
+}
+
+// migrateSyncLogTypes rebuilds an existing sync_log table so the type CHECK
+// accepts "enrichment" runs. Fresh databases already get the updated schema.
+func migrateSyncLogTypes(db *sql.DB) error {
+	var sqlText string
+	err := db.QueryRow("SELECT sql FROM sqlite_master WHERE type='table' AND name='sync_log'").Scan(&sqlText)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if strings.Contains(sqlText, "'enrichment'") {
+		return nil
+	}
+
+	log.Println("Migrating sync_log to allow enrichment runs...")
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	stmts := []string{
+		`ALTER TABLE sync_log RENAME TO _sync_log_old`,
+		`CREATE TABLE sync_log (
+			id            INTEGER PRIMARY KEY AUTOINCREMENT,
+			type          TEXT NOT NULL CHECK (type IN ('full', 'ownership', 'install', 'pricing', 'wishlist', 'enrichment', 'rehydrate')),
+			status        TEXT NOT NULL DEFAULT 'running'
+			                  CHECK (status IN ('running', 'done', 'failed', 'partial')),
+			started_at    TEXT NOT NULL DEFAULT (datetime('now')),
+			finished_at   TEXT,
+			games_added   INTEGER,
+			games_updated INTEGER,
+			error_message TEXT
+		)`,
+		`INSERT INTO sync_log (id, type, status, started_at, finished_at, games_added, games_updated, error_message)
+		 SELECT id, type, status, started_at, finished_at, games_added, games_updated, error_message FROM _sync_log_old`,
+		`DROP TABLE _sync_log_old`,
+		`CREATE INDEX IF NOT EXISTS idx_sync_log_started_at ON sync_log(started_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_sync_log_type ON sync_log(type)`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.Exec(stmt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // migrateStoreConstraints drops the hardcoded CHECK constraints on store columns

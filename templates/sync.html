@@ -10,21 +10,106 @@
 
     <div class="p-6 flex flex-col gap-6 max-w-2xl">
 
-        <!-- ── Sync All ──────────────────────────────────────── -->
+        <!-- ── Full Sync ─────────────────────────────────────── -->
         <div class="sync-card">
             <div class="sync-card-title">Full Sync</div>
-            <p class="text-sm text-gray-400 mb-4">
-                Sync ownership from Steam, Epic, Amazon and the rest. GOG comes
-                from the server. Refresh the Steam wishlist, fetch pricing, run
-                IGDB enrichment, and update Steam Deck compatibility — everything
-                in one shot.
+            <p class="text-sm text-gray-400 mb-3">
+                Run every sync in order: ownership from Steam and the Heroic
+                export, the Steam wishlist, ITAD pricing, and IGDB enrichment.
+                GOG library syncs on its own daily server schedule.
             </p>
+            <div class="text-xs text-gray-500 mb-4">
+                {{ with index .LastRuns "full" }}Last run {{ . | formatTime }}{{ else }}Never run{{ end }}
+            </div>
             <button
                 hx-post="/sync/all"
                 hx-target="#sync-status"
                 hx-swap="outerHTML"
-                class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">
+                hx-disabled-elt="this"
+                class="sync-action-btn px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">
                 Run Full Sync
+            </button>
+        </div>
+
+        <!-- ── Ownership Only ────────────────────────────────── -->
+        <div class="sync-card">
+            <div class="sync-card-title">Ownership Only</div>
+            <p class="text-sm text-gray-400 mb-3">
+                Refresh Steam ownership and import <code class="text-gray-300">heroic_library.json</code>
+                from the data directory if present. Does not touch wishlists,
+                pricing or enrichment.
+            </p>
+            <div class="text-xs text-gray-500 mb-4">
+                {{ with index .LastRuns "ownership" }}Last run {{ . | formatTime }}{{ else }}Never run{{ end }}
+            </div>
+            <button
+                hx-post="/sync/ownership"
+                hx-target="#sync-status"
+                hx-swap="outerHTML"
+                hx-disabled-elt="this"
+                class="sync-action-btn px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-100 font-semibold rounded-lg text-sm transition">
+                Sync Ownership
+            </button>
+        </div>
+
+        <!-- ── Wishlists Only ────────────────────────────────── -->
+        <div class="sync-card">
+            <div class="sync-card-title">Wishlists Only</div>
+            <p class="text-sm text-gray-400 mb-3">
+                Refresh the Steam wishlist and clean up entries already owned in
+                the library. Does not touch pricing or enrichment.
+            </p>
+            <div class="text-xs text-gray-500 mb-4">
+                {{ with index .LastRuns "wishlist" }}Last run {{ . | formatTime }}{{ else }}Never run{{ end }}
+            </div>
+            <button
+                hx-post="/sync/wishlist"
+                hx-target="#sync-status"
+                hx-swap="outerHTML"
+                hx-disabled-elt="this"
+                class="sync-action-btn px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-100 font-semibold rounded-lg text-sm transition">
+                Sync Wishlists
+            </button>
+        </div>
+
+        <!-- ── Enrichment Only ───────────────────────────────── -->
+        <div class="sync-card">
+            <div class="sync-card-title">Enrichment Only</div>
+            <p class="text-sm text-gray-400 mb-3">
+                Match unmatched library games and wishlist entries against IGDB
+                and fill in metadata. Does not sync ownership or pricing.
+            </p>
+            <div class="text-xs text-gray-500 mb-4">
+                {{ with index .LastRuns "enrichment" }}Last run {{ . | formatTime }}{{ else }}Never run{{ end }}
+            </div>
+            <button
+                hx-post="/sync/enrichment"
+                hx-target="#sync-status"
+                hx-swap="outerHTML"
+                hx-disabled-elt="this"
+                class="sync-action-btn px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-100 font-semibold rounded-lg text-sm transition">
+                Run Enrichment
+            </button>
+        </div>
+
+        <!-- ── Pricing Only ──────────────────────────────────── -->
+        <div class="sync-card">
+            <div class="sync-card-title">Pricing Only</div>
+            <p class="text-sm text-gray-400 mb-3">
+                Check wishlist entries against ITAD and update the on-sale flag,
+                current price and historical low. Does not touch wishlists or
+                enrichment.
+            </p>
+            <div class="text-xs text-gray-500 mb-4">
+                {{ with index .LastRuns "pricing" }}Last run {{ . | formatTime }}{{ else }}Never run{{ end }}
+            </div>
+            <button
+                hx-post="/sync/pricing"
+                hx-target="#sync-status"
+                hx-swap="outerHTML"
+                hx-disabled-elt="this"
+                class="sync-action-btn px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-100 font-semibold rounded-lg text-sm transition">
+                Run Pricing
             </button>
         </div>
 
@@ -55,7 +140,7 @@
                 <input type="file" name="file" accept=".json,application/json" required
                     class="text-xs text-gray-400 bg-gray-800 border border-gray-700 rounded-lg px-2 py-2 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-gray-700 file:text-gray-200" />
                 <button type="submit"
-                    class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">
+                    class="sync-action-btn px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">
                     Import Heroic Library
                 </button>
             </form>
@@ -90,4 +175,23 @@
 
     </div>
 </div>
+
+<script>
+(function () {
+    function setSyncRunning(running) {
+        document.querySelectorAll('.sync-action-btn').forEach(function (btn) {
+            btn.disabled = running;
+            btn.classList.toggle('opacity-50', running);
+            btn.classList.toggle('cursor-not-allowed', running);
+            btn.classList.toggle('pointer-events-none', running);
+        });
+    }
+    function syncFromStatus() {
+        var el = document.getElementById('sync-status');
+        setSyncRunning(!!el && el.dataset.running === '1');
+    }
+    document.addEventListener('DOMContentLoaded', syncFromStatus);
+    document.body.addEventListener('htmx:afterSwap', syncFromStatus);
+})();
+</script>
 {{ end }}

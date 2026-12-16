@@ -73,8 +73,8 @@
                     <div class="flex items-center gap-2 text-sm">
                         <span class="store-badge store-{{ .Store }}"></span>
                         <span class="capitalize">{{ .Store }}</span>
-                        {{ if .StoreURL }}
-                        <a href="{{ .StoreURL }}" target="_blank" class="ml-auto text-xs px-2 py-1 bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-amber-400 rounded transition">↗</a>
+                        {{ if .StoreURL.Valid }}
+                        <a href="{{ .StoreURL.String }}" class="ml-auto text-xs px-2 py-1 bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-amber-400 rounded transition">↗</a>
                         {{ end }}
                     </div>
                     {{ end }}

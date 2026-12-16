@@ -264,7 +264,7 @@ CREATE TABLE IF NOT EXISTS app_config (
 
 CREATE TABLE IF NOT EXISTS sync_log (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    type          TEXT NOT NULL CHECK (type IN ('full', 'ownership', 'install', 'pricing', 'wishlist', 'rehydrate')),
+    type          TEXT NOT NULL CHECK (type IN ('full', 'ownership', 'install', 'pricing', 'wishlist', 'enrichment', 'rehydrate')),
     status        TEXT NOT NULL DEFAULT 'running'
                       CHECK (status IN ('running', 'done', 'failed', 'partial')),
     started_at    TEXT NOT NULL DEFAULT (datetime('now')),

@@ -1,5 +1,6 @@
 {{ define "sync_status_partial.html" }}
 <div id="sync-status"
+     data-running="{{ if .Running }}1{{ else }}0{{ end }}"
      {{ if .Running }}
      {{/* PollURL lets a page other than the sync dashboard own its own status
           endpoint; without it every job would poll the sync page's status. */}}

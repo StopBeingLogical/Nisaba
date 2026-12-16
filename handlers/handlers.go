@@ -23,10 +23,11 @@ type enrichState struct {
 	lastMsg string
 }
 
-// syncAllState tracks the sequenced full-sync job.
+// syncAllState tracks the currently running sync job.
 type syncAllState struct {
 	mu      sync.Mutex
 	running bool
+	label   string
 	step    string
 	lastMsg string
 }

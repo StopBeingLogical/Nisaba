@@ -44,34 +44,57 @@ func (h *Handler) SyncPanel(w http.ResponseWriter, r *http.Request) {
 
 	recent, _ := h.store.RecentSyncs(20)
 
+	// Last run timestamp per card, keyed by sync_log type.
+	lastRuns := map[string]string{}
+	for _, kind := range []string{"full", "ownership", "wishlist", "enrichment", "pricing"} {
+		if last, err := h.store.LatestSyncByType(kind); err == nil && last != nil {
+			lastRuns[kind] = last.StartedAt
+		}
+	}
+
 	base["RecentSyncs"] = recent
+	base["LastRuns"] = lastRuns
 	base["SyncStatus"] = h.currentSyncStatus()
 
 	h.render(w, "sync.html", base)
 }
 
-// SyncAll runs ownership → wishlist → pricing → enrichment in sequence.
-func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
+// syncJob describes one background sync run started from the sync page.
+type syncJob struct {
+	kind        string // sync_log type
+	label       string // shown in the status panel
+	startDetail string
+	logPrefix   string
+	run         func(setStep func(string)) (summary string, added, updated int, status, errMsg string)
+}
+
+// launchSync starts a background job and guards against overlapping runs.
+func (h *Handler) launchSync(w http.ResponseWriter, job syncJob) {
 	h.syncAll.mu.Lock()
-	already := h.syncAll.running
-	h.syncAll.mu.Unlock()
-	if already {
-		status := syncStatusData{Running: true, Message: "Full sync already running…"}
-		h.renderPartial(w, "sync_status_partial.html", status)
+	if h.syncAll.running {
+		running := h.syncAll.label
+		h.syncAll.mu.Unlock()
+		if running == "" {
+			running = "Sync"
+		}
+		h.renderPartial(w, "sync_status_partial.html", syncStatusData{
+			Running: true,
+			Message: running + " already running…",
+		})
 		return
 	}
-
-	h.syncAll.mu.Lock()
 	h.syncAll.running = true
+	h.syncAll.label = job.label
 	h.syncAll.step = "Starting…"
 	h.syncAll.lastMsg = ""
 	h.syncAll.mu.Unlock()
+
 	h.heroicImport.mu.Lock()
 	h.heroicImport.lastMsg = ""
 	h.heroicImport.errors = nil
 	h.heroicImport.mu.Unlock()
 
-	logID, _ := h.store.StartSync("full")
+	logID, _ := h.store.StartSync(job.kind)
 
 	go func() {
 		setStep := func(s string) {
@@ -79,174 +102,354 @@ func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
 			h.syncAll.step = s
 			h.syncAll.mu.Unlock()
 		}
-		finish := func(msg string) {
-			h.syncAll.mu.Lock()
-			h.syncAll.running = false
-			h.syncAll.lastMsg = msg
-			h.syncAll.mu.Unlock()
-			log.Printf("sync all done: %s", msg)
+		summary, added, updated, status, errMsg := job.run(setStep)
+		if logID > 0 {
+			_ = h.store.FinishSync(logID, status, added, updated, errMsg)
 		}
-		finishLog := func(status, errMsg string, added, updated int) {
-			if logID > 0 {
-				_ = h.store.FinishSync(logID, status, added, updated, errMsg)
-			}
-		}
-
-		// 1. Ownership
-		log.Printf("sync-all: step — Steam ownership")
-		setStep("Syncing Steam ownership…")
-		ownerResult, err := storesync.SyncSteamOwnership(h.store)
-		if err != nil {
-			msg := "Full sync failed during ownership: " + err.Error()
-			finish(msg)
-			finishLog("failed", err.Error(), 0, 0)
-			return
-		}
-		log.Printf("sync-all: ownership done — +%d games, %d errors", ownerResult.Added, len(ownerResult.Errors))
-		for _, e := range ownerResult.Errors {
-			log.Printf("sync-all ownership: %s", e)
-		}
-
-		// 1b. Heroic export file placed in the data directory (optional).
-		heroicAdded := 0
-		heroicPath := filepath.Join(h.dataDir, "heroic_library.json")
-		if data, readErr := os.ReadFile(heroicPath); readErr == nil {
-			log.Printf("sync-all: step — Heroic library import (%s)", heroicPath)
-			setStep("Importing Heroic library…")
-			heroicResult, importErr := storesync.ImportHeroicLibrary(h.store, data)
-			if importErr != nil {
-				log.Printf("sync-all: Heroic import failed: %v", importErr)
-			} else {
-				heroicAdded = heroicResult.Added
-				log.Printf("sync-all: Heroic import done — +%d games, %d updated, %d skipped, %d errors",
-					heroicResult.Added, heroicResult.Updated, heroicResult.Skipped, len(heroicResult.Errors))
-				for _, e := range heroicResult.Errors {
-					log.Printf("sync-all heroic: %s", e)
-				}
-			}
-		} else if !os.IsNotExist(readErr) {
-			log.Printf("sync-all: Heroic import skipped: %v", readErr)
-		}
-
-		// 2. Wishlist (Steam is the only wishlist source)
-		log.Printf("sync-all: step — Steam wishlist")
-		setStep("Syncing Steam wishlist…")
-		wlResult, err := storesync.SyncSteamWishlist(h.store)
-		if err != nil {
-			msg := "Full sync failed during wishlist: " + err.Error()
-			finish(msg)
-			finishLog("failed", err.Error(), ownerResult.Added, 0)
-			return
-		}
-		log.Printf("sync-all: Steam wishlist done — %d entries, %d errors", wlResult.Added, len(wlResult.Errors))
-		for _, e := range wlResult.Errors {
-			log.Printf("sync-all wishlist: %s", e)
-		}
-
-		h.cleanupWishlistLinks()
-
-		// 3. Pricing — ITAD only, reduced to an on-sale boolean check.
-		log.Printf("sync-all: step — ITAD on-sale check")
-		setStep("Checking ITAD sale status…")
-		pResult, err := storesync.SyncITADPricing(h.store, func(step string, done, total int) {
-			setStep(fmt.Sprintf("Pricing — %s (%d / %d)", step, done, total))
-		})
-		if err != nil {
-			log.Printf("sync-all: ITAD pricing skipped: %v", err)
-			pResult = storesync.PricingResult{}
-		}
-		log.Printf("sync-all: ITAD done — %d checked, %d not found, %d errors", pResult.Updated, pResult.NotFound, len(pResult.Errors))
-		for _, e := range pResult.Errors {
-			log.Printf("sync-all pricing: %s", e)
-		}
-
-		// 4. Enrichment (only if IGDB is configured)
-		h.igdbMu.Lock()
-		if h.igdb == nil {
-			clientID, _ := h.store.GetConfig("igdb.client_id")
-			clientSecret, _ := h.store.GetConfig("igdb.client_secret")
-			if clientID != "" && clientSecret != "" {
-				h.igdb = storesync.NewIGDBClient(clientID, clientSecret)
-			}
-		}
-		client := h.igdb
-		h.igdbMu.Unlock()
-
-		enrichNote := ""
-		if client != nil {
-			log.Printf("sync-all: step — IGDB enrichment")
-			setStep("Running IGDB enrichment…")
-			h.enrichment.mu.Lock()
-			h.enrichment.running = true
-			h.enrichment.prog = storesync.EnrichProgress{}
-			h.enrichment.mu.Unlock()
-
-			err = storesync.EnrichLibrary(h.store, client, func(p storesync.EnrichProgress) {
-				h.enrichment.mu.Lock()
-				h.enrichment.prog = p
-				h.enrichment.mu.Unlock()
-				if p.Done%100 == 0 && p.Done > 0 {
-					log.Printf("sync-all: enrichment progress — %d / %d", p.Done, p.Total)
-				}
-			}, h.rawgClient())
-
-			h.enrichment.mu.Lock()
-			h.enrichment.running = false
-			p := h.enrichment.prog
-			h.enrichment.mu.Unlock()
-
-			if err != nil {
-				enrichNote = fmt.Sprintf(", enrichment failed: %v", err)
-			} else {
-				enrichNote = fmt.Sprintf(", enriched %d/%d", p.Matched, p.Total)
-			}
-
-			// EnrichLibrary only reads games, so wishlist entries need their own
-			// pass or they stay needs_review with no igdb_id and no artwork.
-			log.Printf("sync-all: step — IGDB wishlist enrichment")
-			setStep("Running IGDB wishlist enrichment…")
-			h.enrichment.mu.Lock()
-			h.enrichment.running = true
-			h.enrichment.prog = storesync.EnrichProgress{}
-			h.enrichment.mu.Unlock()
-
-			wlErr := storesync.EnrichWishlist(h.store, client, func(p storesync.EnrichProgress) {
-				h.enrichment.mu.Lock()
-				h.enrichment.prog = p
-				h.enrichment.mu.Unlock()
-				if p.Done%100 == 0 && p.Done > 0 {
-					log.Printf("sync-all: wishlist enrichment progress — %d / %d", p.Done, p.Total)
-				}
-			}, h.rawgClient())
-
-			h.enrichment.mu.Lock()
-			h.enrichment.running = false
-			wlProg := h.enrichment.prog
-			h.enrichment.mu.Unlock()
-
-			if wlErr != nil {
-				enrichNote += fmt.Sprintf(", wishlist enrichment failed: %v", wlErr)
-			} else {
-				enrichNote += fmt.Sprintf(", wishlist enriched %d/%d", wlProg.Matched, wlProg.Total)
-			}
+		h.syncAll.mu.Lock()
+		h.syncAll.running = false
+		h.syncAll.label = ""
+		h.syncAll.lastMsg = summary
+		h.syncAll.mu.Unlock()
+		if job.logPrefix != "" {
+			log.Printf("%s done: %s", job.logPrefix, summary)
 		} else {
-			enrichNote = ", enrichment skipped (IGDB not configured)"
+			log.Printf("%s: %s", job.label, summary)
 		}
-
-		summary := fmt.Sprintf(
-			"Full sync complete — +%d owned, %d wishlist, %d priced checked%s",
-			ownerResult.Added+heroicAdded, wlResult.Added, pResult.Updated, enrichNote,
-		)
-		finish(summary)
-		finishLog("done", "", ownerResult.Added+heroicAdded+wlResult.Added, pResult.Updated)
 	}()
 
-	status := syncStatusData{
+	h.renderPartial(w, "sync_status_partial.html", syncStatusData{
 		Running: true,
-		Message: "Full sync started…",
-		Detail:  "Ownership → Wishlist → Pricing → Enrichment",
+		Message: job.label + " started…",
+		Detail:  job.startDetail,
+	})
+}
+
+// SyncAll runs ownership → wishlist → pricing → enrichment in sequence.
+func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
+	h.launchSync(w, syncJob{
+		kind:        "full",
+		label:       "Full sync",
+		startDetail: "Ownership → Wishlist → Pricing → Enrichment",
+		logPrefix:   "sync all",
+		run:         h.runFullSync,
+	})
+}
+
+// SyncOwnershipOnly refreshes Steam ownership and imports the optional Heroic
+// export file from the data directory.
+func (h *Handler) SyncOwnershipOnly(w http.ResponseWriter, r *http.Request) {
+	h.launchSync(w, syncJob{
+		kind:        "ownership",
+		label:       "Ownership sync",
+		startDetail: "Steam ownership → Heroic export",
+		logPrefix:   "ownership",
+		run:         h.runOwnershipSync,
+	})
+}
+
+// SyncWishlistOnly refreshes the Steam wishlist and runs the link cleanup.
+func (h *Handler) SyncWishlistOnly(w http.ResponseWriter, r *http.Request) {
+	h.launchSync(w, syncJob{
+		kind:        "wishlist",
+		label:       "Wishlist sync",
+		startDetail: "Steam wishlist → link cleanup",
+		logPrefix:   "wishlist",
+		run:         h.runWishlistSync,
+	})
+}
+
+// SyncEnrichmentOnly runs IGDB library and wishlist enrichment.
+func (h *Handler) SyncEnrichmentOnly(w http.ResponseWriter, r *http.Request) {
+	h.launchSync(w, syncJob{
+		kind:        "enrichment",
+		label:       "Enrichment",
+		startDetail: "IGDB library → wishlist",
+		logPrefix:   "enrichment",
+		run:         h.runEnrichmentSync,
+	})
+}
+
+// SyncPricingOnly runs the ITAD on-sale check for wishlist entries.
+func (h *Handler) SyncPricingOnly(w http.ResponseWriter, r *http.Request) {
+	h.launchSync(w, syncJob{
+		kind:        "pricing",
+		label:       "Pricing sync",
+		startDetail: "ITAD on-sale check",
+		logPrefix:   "pricing",
+		run:         h.runPricingSync,
+	})
+}
+
+// syncOwnershipStep syncs Steam ownership, then imports heroic_library.json from
+// the data directory when present. heroicAdded is the number of games the
+// optional Heroic import added.
+func (h *Handler) syncOwnershipStep(scope string, setStep func(string)) (storesync.ImportResult, int, error) {
+	log.Printf("%s: step — Steam ownership", scope)
+	setStep("Syncing Steam ownership…")
+	ownerResult, err := storesync.SyncSteamOwnership(h.store)
+	if err != nil {
+		return ownerResult, 0, err
 	}
-	h.renderPartial(w, "sync_status_partial.html", status)
+	log.Printf("%s: ownership done — +%d games, %d errors", scope, ownerResult.Added, len(ownerResult.Errors))
+	for _, e := range ownerResult.Errors {
+		log.Printf("%s ownership: %s", scope, e)
+	}
+
+	// Heroic export file placed in the data directory (optional).
+	heroicAdded := 0
+	heroicPath := filepath.Join(h.dataDir, "heroic_library.json")
+	if data, readErr := os.ReadFile(heroicPath); readErr == nil {
+		log.Printf("%s: step — Heroic library import (%s)", scope, heroicPath)
+		setStep("Importing Heroic library…")
+		heroicResult, importErr := storesync.ImportHeroicLibrary(h.store, data)
+		if importErr != nil {
+			log.Printf("%s: Heroic import failed: %v", scope, importErr)
+		} else {
+			heroicAdded = heroicResult.Added
+			log.Printf("%s: Heroic import done — +%d games, %d updated, %d skipped, %d errors",
+				scope, heroicResult.Added, heroicResult.Updated, heroicResult.Skipped, len(heroicResult.Errors))
+			for _, e := range heroicResult.Errors {
+				log.Printf("%s heroic: %s", scope, e)
+			}
+		}
+	} else if !os.IsNotExist(readErr) {
+		log.Printf("%s: Heroic import skipped: %v", scope, readErr)
+	}
+
+	return ownerResult, heroicAdded, nil
+}
+
+// syncWishlistStep refreshes the Steam wishlist and links owned entries.
+// scope prefixes the log lines so full and standalone runs are distinguishable.
+func (h *Handler) syncWishlistStep(scope string, setStep func(string)) (storesync.WishlistResult, error) {
+	log.Printf("%s: step — Steam wishlist", scope)
+	setStep("Syncing Steam wishlist…")
+	wlResult, err := storesync.SyncSteamWishlist(h.store)
+	if err != nil {
+		return wlResult, err
+	}
+	log.Printf("%s: Steam wishlist done — %d entries, %d errors", scope, wlResult.Added, len(wlResult.Errors))
+	for _, e := range wlResult.Errors {
+		log.Printf("%s wishlist: %s", scope, e)
+	}
+	h.cleanupWishlistLinks()
+	return wlResult, nil
+}
+
+// syncPricingStep checks ITAD sale status for the wishlist.
+func (h *Handler) syncPricingStep(scope string, setStep func(string)) (storesync.PricingResult, error) {
+	log.Printf("%s: step — ITAD on-sale check", scope)
+	setStep("Checking ITAD sale status…")
+	pResult, err := storesync.SyncITADPricing(h.store, func(step string, done, total int) {
+		setStep(fmt.Sprintf("Pricing — %s (%d / %d)", step, done, total))
+	})
+	if err != nil {
+		if scope == "sync-all" {
+			log.Printf("%s: ITAD pricing skipped: %v", scope, err)
+		} else {
+			log.Printf("%s: ITAD pricing failed: %v", scope, err)
+		}
+		return pResult, err
+	}
+	log.Printf("%s: ITAD done — %d checked, %d not found, %d errors", scope, pResult.Updated, pResult.NotFound, len(pResult.Errors))
+	for _, e := range pResult.Errors {
+		log.Printf("%s pricing: %s", scope, e)
+	}
+	return pResult, nil
+}
+
+// syncEnrichmentStep runs IGDB enrichment for the library, then the wishlist.
+// configured is false when IGDB credentials are missing.
+func (h *Handler) syncEnrichmentStep(scope string, setStep func(string)) (lib, wl storesync.EnrichProgress, libErr, wlErr error, configured bool) {
+	client := h.igdbClient()
+	if client == nil {
+		return lib, wl, nil, nil, false
+	}
+
+	log.Printf("%s: step — IGDB enrichment", scope)
+	setStep("Running IGDB enrichment…")
+	h.enrichment.mu.Lock()
+	h.enrichment.running = true
+	h.enrichment.prog = storesync.EnrichProgress{}
+	h.enrichment.mu.Unlock()
+
+	libErr = storesync.EnrichLibrary(h.store, client, func(p storesync.EnrichProgress) {
+		h.enrichment.mu.Lock()
+		h.enrichment.prog = p
+		h.enrichment.mu.Unlock()
+		if p.Total > 0 {
+			setStep(fmt.Sprintf("Enriching library — %d / %d", p.Done, p.Total))
+		}
+		if p.Done%100 == 0 && p.Done > 0 {
+			log.Printf("%s: enrichment progress — %d / %d", scope, p.Done, p.Total)
+		}
+	}, h.rawgClient())
+
+	h.enrichment.mu.Lock()
+	lib = h.enrichment.prog
+	h.enrichment.running = false
+	h.enrichment.mu.Unlock()
+
+	// EnrichLibrary only reads games, so wishlist entries need their own pass.
+	log.Printf("%s: step — IGDB wishlist enrichment", scope)
+	setStep("Running IGDB wishlist enrichment…")
+	h.enrichment.mu.Lock()
+	h.enrichment.running = true
+	h.enrichment.prog = storesync.EnrichProgress{}
+	h.enrichment.mu.Unlock()
+
+	wlErr = storesync.EnrichWishlist(h.store, client, func(p storesync.EnrichProgress) {
+		h.enrichment.mu.Lock()
+		h.enrichment.prog = p
+		h.enrichment.mu.Unlock()
+		if p.Total > 0 {
+			setStep(fmt.Sprintf("Enriching wishlist — %d / %d", p.Done, p.Total))
+		}
+		if p.Done%100 == 0 && p.Done > 0 {
+			log.Printf("%s: wishlist enrichment progress — %d / %d", scope, p.Done, p.Total)
+		}
+	}, h.rawgClient())
+
+	h.enrichment.mu.Lock()
+	wl = h.enrichment.prog
+	h.enrichment.running = false
+	h.enrichment.mu.Unlock()
+
+	return lib, wl, libErr, wlErr, true
+}
+
+// runOwnershipSync runs only Steam ownership plus the optional Heroic export.
+func (h *Handler) runOwnershipSync(setStep func(string)) (string, int, int, string, string) {
+	log.Printf("sync-ownership: starting")
+	ownerResult, heroicAdded, err := h.syncOwnershipStep("sync-ownership", setStep)
+	if err != nil {
+		log.Printf("sync-ownership error: %v", err)
+		return "Ownership sync failed — " + err.Error(), 0, 0, "failed", err.Error()
+	}
+	status := "done"
+	errMsg := ""
+	if len(ownerResult.Errors) > 0 {
+		status = "partial"
+		errMsg = fmt.Sprintf("%d errors encountered", len(ownerResult.Errors))
+	}
+	summary := fmt.Sprintf("Ownership sync complete — +%d Steam, +%d Heroic, %d errors",
+		ownerResult.Added, heroicAdded, len(ownerResult.Errors))
+	return summary, ownerResult.Added + heroicAdded, 0, status, errMsg
+}
+
+// runFullSync is the complete pipeline: ownership → wishlist → pricing → enrichment.
+func (h *Handler) runFullSync(setStep func(string)) (string, int, int, string, string) {
+	// 1. Ownership
+	ownerResult, heroicAdded, err := h.syncOwnershipStep("sync-all", setStep)
+	if err != nil {
+		msg := "Full sync failed during ownership: " + err.Error()
+		return msg, 0, 0, "failed", err.Error()
+	}
+	// 2. Wishlist (Steam is the only wishlist source)
+	wlResult, err := h.syncWishlistStep("sync-all", setStep)
+	if err != nil {
+		msg := "Full sync failed during wishlist: " + err.Error()
+		return msg, ownerResult.Added + heroicAdded, 0, "failed", err.Error()
+	}
+
+	// 3. Pricing — ITAD only, reduced to an on-sale boolean check.
+	pResult, err := h.syncPricingStep("sync-all", setStep)
+	if err != nil {
+		pResult = storesync.PricingResult{}
+	}
+
+	// 4. Enrichment (only if IGDB is configured)
+	lib, wl, libErr, wlErr, configured := h.syncEnrichmentStep("sync-all", setStep)
+	enrichNote := ""
+	if configured {
+		if libErr != nil {
+			enrichNote = fmt.Sprintf(", enrichment failed: %v", libErr)
+		} else {
+			enrichNote = fmt.Sprintf(", enriched %d/%d", lib.Matched, lib.Total)
+		}
+		if wlErr != nil {
+			enrichNote += fmt.Sprintf(", wishlist enrichment failed: %v", wlErr)
+		} else {
+			enrichNote += fmt.Sprintf(", wishlist enriched %d/%d", wl.Matched, wl.Total)
+		}
+	} else {
+		enrichNote = ", enrichment skipped (IGDB not configured)"
+	}
+
+	summary := fmt.Sprintf(
+		"Full sync complete — +%d owned, %d wishlist, %d priced checked%s",
+		ownerResult.Added+heroicAdded, wlResult.Added, pResult.Updated, enrichNote,
+	)
+	return summary, ownerResult.Added + heroicAdded + wlResult.Added, pResult.Updated, "done", ""
+}
+
+// runWishlistSync runs only the Steam wishlist refresh and link cleanup.
+func (h *Handler) runWishlistSync(setStep func(string)) (string, int, int, string, string) {
+	log.Printf("sync-wishlist: starting")
+	result, err := h.syncWishlistStep("sync-wishlist", setStep)
+	if err != nil {
+		log.Printf("sync-wishlist error: %v", err)
+		return "Wishlist sync failed — " + err.Error(), 0, 0, "failed", err.Error()
+	}
+	status := "done"
+	errMsg := ""
+	if len(result.Errors) > 0 {
+		status = "partial"
+		errMsg = fmt.Sprintf("%d errors encountered", len(result.Errors))
+	}
+	summary := fmt.Sprintf("Wishlist sync complete — %d entries, %d removed, %d errors", result.Added, result.Removed, len(result.Errors))
+	return summary, result.Added, 0, status, errMsg
+}
+
+// runEnrichmentSync runs only IGDB library and wishlist enrichment.
+func (h *Handler) runEnrichmentSync(setStep func(string)) (string, int, int, string, string) {
+	log.Printf("sync-enrichment: starting")
+	lib, wl, libErr, wlErr, configured := h.syncEnrichmentStep("sync-enrichment", setStep)
+	if !configured {
+		return "Enrichment skipped — IGDB is not configured", 0, 0, "failed", "IGDB credentials not configured"
+	}
+	var errParts []string
+	if libErr != nil {
+		log.Printf("sync-enrichment error: library: %v", libErr)
+		errParts = append(errParts, "library: "+libErr.Error())
+	}
+	if wlErr != nil {
+		log.Printf("sync-enrichment error: wishlist: %v", wlErr)
+		errParts = append(errParts, "wishlist: "+wlErr.Error())
+	}
+	status := "done"
+	if len(errParts) > 0 {
+		if libErr != nil && wlErr != nil {
+			status = "failed"
+		} else {
+			status = "partial"
+		}
+	}
+	summary := fmt.Sprintf("Enrichment complete — library %d/%d, wishlist %d/%d", lib.Matched, lib.Total, wl.Matched, wl.Total)
+	if len(errParts) > 0 {
+		summary = fmt.Sprintf("Enrichment finished with errors — library %d/%d, wishlist %d/%d (%s)",
+			lib.Matched, lib.Total, wl.Matched, wl.Total, strings.Join(errParts, "; "))
+	}
+	return summary, 0, lib.Matched + wl.Matched, status, strings.Join(errParts, "; ")
+}
+
+// runPricingSync runs only the ITAD on-sale check.
+func (h *Handler) runPricingSync(setStep func(string)) (string, int, int, string, string) {
+	log.Printf("sync-pricing: starting")
+	result, err := h.syncPricingStep("sync-pricing", setStep)
+	if err != nil {
+		log.Printf("sync-pricing error: %v", err)
+		return "Pricing sync failed — " + err.Error(), 0, 0, "failed", err.Error()
+	}
+	status := "done"
+	errMsg := ""
+	if len(result.Errors) > 0 {
+		status = "partial"
+		errMsg = fmt.Sprintf("%d errors encountered", len(result.Errors))
+	}
+	summary := fmt.Sprintf("Pricing sync complete — %d checked, %d not found, %d errors", result.Updated, result.NotFound, len(result.Errors))
+	return summary, 0, result.Updated, status, errMsg
 }
 
 // SyncInstallState accepts a JSON payload from the browser File System Access
@@ -418,6 +621,7 @@ func (h *Handler) SyncPlaynite(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) currentSyncStatus() syncStatusData {
 	h.syncAll.mu.Lock()
 	syncAllRunning := h.syncAll.running
+	syncAllLabel := h.syncAll.label
 	syncAllStep := h.syncAll.step
 	syncAllMsg := h.syncAll.lastMsg
 	h.syncAll.mu.Unlock()
@@ -436,7 +640,10 @@ func (h *Handler) currentSyncStatus() syncStatusData {
 
 	switch {
 	case syncAllRunning:
-		return syncStatusData{Running: true, Message: "Full sync running…", Detail: syncAllStep}
+		if syncAllLabel == "" {
+			syncAllLabel = "Sync"
+		}
+		return syncStatusData{Running: true, Message: syncAllLabel + " running…", Detail: syncAllStep}
 	case enrichRunning:
 		return syncStatusData{
 			Running:  true,

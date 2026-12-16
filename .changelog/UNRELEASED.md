@@ -9,6 +9,7 @@
 ---
 
 ## Top-Level Changes (Major only)
+- Split the Sync page into Full Sync, Ownership Only, Wishlists Only, Enrichment Only and Pricing Only actions sharing the same pipeline steps, with per-card last-run timestamps and action buttons locked while a sync runs (2026-12-16)
 - Wishlist pricing now uses ITAD alone to store an on-sale boolean; GG.deals comparison and reseller scraping are removed, and storefront attribution is no longer shown (2026-12-16)
 - Library tiles owned on multiple stores now show one store badge plus an owned-store count instead of a badge per storefront (2026-12-16)
 - Simplified the Review Queue page: removed the explanatory copy and tightened the rows (2026-12-16)
@@ -76,6 +77,8 @@
 - Added migration: price_thresholds table with 4 seeded default rows (2026-06-28)
 
 ## handlers/ Changes
+- Fixed game detail store links to use the `sql.NullString` value so the `↗` button opens the actual store URL in the same tab instead of `#ZgotmplZ` (2026-12-16)
+- Added `POST /sync/ownership` for the Ownership Only card and per-card last-run timestamps on the Sync page; sync action buttons now disable while any sync job is running (2026-12-16)
 - Removed the mystery packs section (navigation, pages, routes, API, analysis/sync code, templates and GG.deals settings card); existing database tables are left untouched (2026-12-16)
 - Fixed the wishlist **Already owned** filter to use the same owned-match logic as the **In Library** badge instead of only checking `library_id` (2026-12-16)
 - Wishlist entries now show an **In Library** marker whenever the game matches an owned library game by library link, IGDB id or owned store link, not only when `library_id` was already set (2026-12-16)

@@ -28,8 +28,8 @@ type LogLine struct {
 type LogBuffer struct {
 	mu    sync.Mutex
 	lines []LogLine
-	pos   int      // next write position
-	count int      // total lines written (capped at logBufferSize)
+	pos   int       // next write position
+	count int       // total lines written (capped at logBufferSize)
 	w     io.Writer // underlying writer (os.Stderr + log file)
 }
 
@@ -150,6 +150,24 @@ func classifyMessage(msg string) (label, kind string) {
 		kind   string
 	}
 	rules := []rule{
+		// individual sync jobs
+		{"sync-ownership: starting", "Starting ownership sync", "step"},
+		{"sync-ownership: step — Steam ownership", "Starting Steam ownership sync", "step"},
+		{"sync-ownership: ownership done", "Steam ownership complete", "done"},
+		{"sync-ownership: step — Heroic library import", "Starting Heroic library import", "step"},
+		{"sync-ownership: Heroic import done", "Heroic import complete", "done"},
+		{"sync-ownership: Heroic import skipped", "Heroic import skipped", "info"},
+		{"sync-wishlist: starting", "Starting wishlist sync", "step"},
+		{"sync-wishlist: step — Steam wishlist", "Starting Steam wishlist sync", "step"},
+		{"sync-wishlist: Steam wishlist done", "Steam wishlist complete", "done"},
+		{"sync-pricing: starting", "Starting pricing sync", "step"},
+		{"sync-pricing: step — ITAD on-sale check", "Starting ITAD pricing sync", "step"},
+		{"sync-pricing: ITAD done", "ITAD pricing complete", "done"},
+		{"sync-enrichment: starting", "Starting enrichment sync", "step"},
+		{"sync-enrichment: step — IGDB enrichment", "Starting IGDB enrichment", "step"},
+		{"sync-enrichment: enrichment progress", "Enrichment progress", "progress"},
+		{"sync-enrichment: step — IGDB wishlist enrichment", "Starting IGDB wishlist enrichment", "step"},
+		{"sync-enrichment: wishlist enrichment progress", "Wishlist enrichment progress", "progress"},
 		// sync-all steps
 		{"sync-all: step — Steam ownership", "Starting Steam ownership sync", "step"},
 		{"sync-all: step — Steam wishlist", "Starting Steam wishlist sync", "step"},
@@ -186,6 +204,13 @@ func classifyMessage(msg string) (label, kind string) {
 		{"heroic upload", "Heroic upload error", "error"},
 		{"heroic import", "Heroic import error", "error"},
 		{"reseller pricing:", "Reseller pricing error", "error"},
+		// individual sync job errors
+		{"sync-ownership error", "Ownership sync error", "error"},
+		{"sync-ownership ownership", "Ownership error", "error"},
+		{"sync-ownership Heroic", "Heroic import error", "error"},
+		{"sync-wishlist error", "Wishlist sync error", "error"},
+		{"sync-pricing error", "Pricing sync error", "error"},
+		{"sync-enrichment error", "Enrichment error", "error"},
 		// sync-all errors
 		{"sync-all ownership", "Ownership error", "error"},
 		{"sync-all wishlist", "Wishlist error", "error"},
