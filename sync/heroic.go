@@ -39,7 +39,8 @@ type heroicLibraryEntry struct {
 
 // ImportHeroicLibrary imports the flat JSON export produced by
 // scripts/export_heroic_library.py. GOG entries are skipped because the daily
-// server-side GOG sync owns that store.
+// server-side GOG sync owns that store. Epic Games, Amazon Games, Steam,
+// itch.io and Humble Bundle entries are imported.
 func ImportHeroicLibrary(store *db.Store, data []byte) (HeroicImportResult, error) {
 	var result HeroicImportResult
 
@@ -117,6 +118,12 @@ func heroicStoreKey(name string) string {
 		return "gog"
 	case "amazon games", "amazon":
 		return "amazon"
+	case "steam":
+		return "steam"
+	case "itch.io", "itch", "itchio":
+		return "itch"
+	case "humble bundle", "humble-bundle", "humble":
+		return "humble"
 	default:
 		return ""
 	}

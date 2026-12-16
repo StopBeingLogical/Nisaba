@@ -9,6 +9,7 @@
 ---
 
 ## Top-Level Changes (Major only)
+- Heroic library export/import now covers Heroic 3.0's new stores as well: Steam, itch.io and Humble Bundle (alongside Epic Games and Amazon Games). Not-connected stores in Heroic's cache are skipped with a message instead of failing the export (2026-12-16)
 - Added `scripts/export-heroic.sh` wrapper that finds the local Heroic cache directory and runs `export_heroic_library.py` (2026-12-16)
 - Added a manual Heroic library import: run `scripts/export_heroic_library.py` on the Heroic machine and upload `heroic_library.json` on the Sync page to update Epic and Amazon Games ownership; Full Sync also picks up `heroic_library.json` from the data directory automatically. Epic DLC entries are imported as DLC-flagged rows with a DLC badge, and game cards now show the existing "Has DLC" indicator when contents are present; removed the unrouted legacy Heroic upload handler and the unused `heroic.library_path` setting (2026-12-16)
 - Games that stores list under a different name than IGDB shows are now found: IGDB keeps an **alternative-names index**, and asking it recovered **10 of the 55** rows that matched nothing under their own name — three of them exactly (`UBERMOSH:BLACK` is IGDB's `Ubermosh: Black`) plus `Grand Theft Auto V Legacy` → `Grand Theft Auto V`. It is tried only when every name-based query has failed, so it costs nothing on a normal search. The queue went **221 → 231** rows with a candidate, 57 → **47** without (2026-09-17)
@@ -70,6 +71,7 @@
 - Added migration: price_thresholds table with 4 seeded default rows (2026-06-28)
 
 ## handlers/ Changes
+- Heroic import store mapping recognizes Steam, itch.io and Humble Bundle; library badges cover the new store keys and `storeShortLabel` labels itch.io (2026-12-16)
 - Added `POST /sync/heroic`, which accepts an uploaded Heroic JSON export and imports Epic and Amazon ownership as a `sync_log` type `ownership` run (2026-12-16)
 - Added a DLC quick filter to the library sidebar and shared title-based DLC flagging for all game rows (2026-12-16)
 - Added `/match-review` with a side-by-side queue, a persisted Yes/No verdict per game, filter tabs (undecided / yes / no / all) and a background candidate search with a progress bar. Rows with a candidate sort first, candidates already matched to another game are flagged, and a cleared radio writes the row back to undecided rather than keeping its old answer (2026-09-17)
@@ -95,6 +97,7 @@
 - Added 3 lowest prices display to wishlist detail page (2026-06-28)
 
 ## sync/ Changes
+- Heroic importer now accepts Steam, itch.io and Humble Bundle entries; GOG remains skipped in favour of the daily server sync (2026-12-16)
 - Replaced the dead three-file Heroic importer with a parser for the flat Heroic JSON export; GOG entries are skipped because the daily server sync owns that store (2026-12-16)
 - `altNameGames` asks IGDB's separate `alternative_names` endpoint and resolves the hits to games; `SearchGame` consults it only after every name-based form has failed, so two requests are paid only by rows that would otherwise come back empty. Measured 10 of 55 recovered, 3 exact — and 2 wrong, because the store's `Football Manager 2024 Pre-game editor` is a tool that the index maps to the game (2026-09-17)
 - `IGDBClient.post` is now the single place a request leaves the package, so the 4-requests-per-second floor applies to every endpoint and cannot be bypassed by adding one (2026-09-17)

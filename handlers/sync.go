@@ -556,8 +556,9 @@ func (h *Handler) SyncMysteryPacks(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ImportHeroic accepts an uploaded Heroic library JSON export and imports Epic
-// Games and Amazon Games ownership from it.
+// ImportHeroic accepts an uploaded Heroic library JSON export and imports
+// Epic Games, Amazon Games, Steam, itch.io and Humble Bundle ownership from
+// it (GOG is owned by the server-side sync).
 func (h *Handler) ImportHeroic(w http.ResponseWriter, r *http.Request) {
 	fail := func(msg string) {
 		h.renderPartial(w, "sync_status_partial.html", syncStatusData{Running: false, LastMessage: msg})

@@ -407,7 +407,7 @@ func storeShortLabel(s string) string {
 		return "Ubisoft Store"
 	case "blizzard", "battle.net", "battlenet":
 		return "Battle.net"
-	case "itch.io", "itchio":
+	case "itch.io", "itchio", "itch":
 		return "itch.io"
 	case "":
 		return "—"

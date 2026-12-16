@@ -60,14 +60,16 @@ schema.sql                 SQLite schema
 ### Sync pipeline
 
 Ownership arrives from three paths. Steam is fetched from Valve and GOG syncs
-server-side once a day; Epic Games and Amazon Games come from a Heroic library
-export uploaded on the Sync page (`/sync/heroic`). The remaining stores (Xbox,
-PlayStation, EA App, Battle.net, Nintendo) are static Playnite-era data. The
-Playnite endpoint (`/api/sync/playnite`) remains available for manual use:
+server-side once a day; Epic Games, Amazon Games, Steam, itch.io and Humble
+Bundle come from a Heroic library export uploaded on the Sync page
+(`/sync/heroic`). The remaining stores (Xbox, PlayStation, EA App, Battle.net,
+Nintendo) are static Playnite-era data. The Playnite endpoint
+(`/api/sync/playnite`) remains available for manual use:
 
 ```
 Steam ownership (Steam Web API)                          ─┐
-Heroic library upload (Epic Games, Amazon Games)          ├─→ IGDB enrichment → RAWG fallback → review queue
+Heroic library upload (Epic, Amazon, Steam, itch,        ├─→ IGDB enrichment → RAWG fallback → review queue
+  Humble Bundle)                                         ─┤
 GOG library (server-side, once a day)                    ─┘
 ```
 
@@ -79,9 +81,10 @@ GOG library (server-side, once a day)                    ─┘
   `heroic_library.json`. Alternatively place `heroic_library.json` in Nisaba's
   data directory (`/data/heroic_library.json` in Docker) and Full Sync imports it
   automatically. GOG entries and GOG DLC are skipped because the server owns
-  that store; Epic DLC entries are imported as DLC-flagged library rows. DLC
-  titles are also detected library-wide for every import path and can be
-  filtered with the library's **DLC** quick filter.
+  that store; Epic DLC entries are imported as DLC-flagged library rows.
+  Heroic's Steam, itch.io and Humble Bundle caches are included in the export
+  as well. DLC titles are also detected library-wide for every import path and
+  can be filtered with the library's **DLC** quick filter.
 - The Playnite sync excludes games in the "Steam Family Sharing" category, so
   only personal ownership is tracked, and it does not send GOG games — the
   server owns that store.
