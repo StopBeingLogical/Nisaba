@@ -31,6 +31,7 @@ type ListGamesParams struct {
 	Tags       []string // AND filter
 	Installed  bool
 	Favorites  bool
+	DLC        bool
 	Sort       string // "", "added", "playtime", "rating"
 	Limit      int    // 0 = no limit
 	Offset     int
@@ -68,6 +69,9 @@ func (s *Store) ListGames(p ListGamesParams) ([]GameListRow, error) {
 	if p.Favorites {
 		where = append(where, "g.is_favorite = 1")
 	}
+	if p.DLC {
+		where = append(where, "g.is_dlc = 1")
+	}
 
 	joins := ""
 	if p.Store != nil && *p.Store != "" {
@@ -98,14 +102,16 @@ func (s *Store) ListGames(p ListGamesParams) ([]GameListRow, error) {
 	q := fmt.Sprintf(`
 SELECT
     g.id, g.title, g.sort_title, g.enrichment_status,
-    g.is_complete_edition, g.parent_id, g.artwork,
+    g.is_complete_edition, g.is_dlc, g.parent_id, g.artwork,
     g.steam_deck_verified, g.proton_rating, g.is_installed,
     g.play_status, g.rating, g.is_favorite, g.is_hidden, g.play_time_minutes,
     (SELECT GROUP_CONCAT(genre) FROM game_genres WHERE game_id = g.id) AS genres,
     (SELECT GROUP_CONCAT(tag)   FROM game_tags   WHERE game_id = g.id) AS tags,
     (SELECT GROUP_CONCAT(store) FROM game_stores WHERE game_id = g.id AND owned = 1) AS owned_stores,
     CASE WHEN (SELECT COUNT(*) FROM game_stores gs WHERE gs.game_id = g.id AND gs.owned = 1) >= 2
-         THEN 1 ELSE 0 END AS multi_store_owned
+         THEN 1 ELSE 0 END AS multi_store_owned,
+    EXISTS(SELECT 1 FROM game_contents gc WHERE gc.game_id = g.id AND gc.content_type = 'dlc')
+      OR EXISTS(SELECT 1 FROM games child WHERE child.parent_id = g.id) AS has_dlc
 FROM games g %s
 WHERE %s
 ORDER BY %s`, joins, strings.Join(where, " AND "), orderBy)
@@ -131,10 +137,10 @@ ORDER BY %s`, joins, strings.Join(where, " AND "), orderBy)
 		var r GameListRow
 		err := rows.Scan(
 			&r.ID, &r.Title, &r.SortTitle, &r.EnrichmentStatus,
-			&r.IsCompleteEdition, &r.ParentID, &r.ArtworkRaw,
+			&r.IsCompleteEdition, &r.IsDLC, &r.ParentID, &r.ArtworkRaw,
 			&r.SteamDeckVerifiedRaw, &r.ProtonRatingRaw, &r.IsInstalled,
 			&r.PlayStatusRaw, &r.Rating, &r.IsFavorite, &r.IsHidden, &r.PlayTimeMinutes,
-			&r.GenresRaw, &r.TagsRaw, &r.OwnedStoresRaw, &r.MultiStoreOwned,
+			&r.GenresRaw, &r.TagsRaw, &r.OwnedStoresRaw, &r.MultiStoreOwned, &r.HasDLCFlag,
 		)
 		if err != nil {
 			return nil, err
@@ -149,7 +155,7 @@ func (s *Store) GetGame(id string) (*GameDetail, error) {
 SELECT
     g.id, g.igdb_id, g.rawg_id, g.title, g.sort_title, g.developer, g.publisher,
     g.description, g.short_description, g.release_date,
-    g.enrichment_status, g.last_enriched, g.is_complete_edition, g.parent_id,
+    g.enrichment_status, g.last_enriched, g.is_complete_edition, g.is_dlc, g.parent_id,
     g.artwork, g.windows, g.mac, g.linux, g.steam_deck_verified, g.proton_rating,
     g.is_installed, g.play_status, g.rating, g.short_review, g.notes,
     g.is_favorite, g.is_hidden, g.play_time_minutes, g.last_played, g.date_added,
@@ -161,7 +167,7 @@ FROM games g WHERE g.id = ?`
 	err := s.db.QueryRow(q, id).Scan(
 		&g.ID, &g.IGDBId, &g.RAWGId, &g.Title, &g.SortTitle, &g.Developer, &g.Publisher,
 		&g.Description, &g.ShortDescription, &g.ReleaseDate,
-		&g.EnrichmentStatus, &g.LastEnriched, &g.IsCompleteEdition, &g.ParentID,
+		&g.EnrichmentStatus, &g.LastEnriched, &g.IsCompleteEdition, &g.IsDLC, &g.ParentID,
 		&g.ArtworkRaw, &g.Windows, &g.Mac, &g.Linux, &g.SteamDeckVerified, &g.ProtonRating,
 		&g.IsInstalled, &g.PlayStatus, &g.Rating, &g.ShortReview, &g.Notes,
 		&g.IsFavorite, &g.IsHidden, &g.PlayTimeMinutes, &g.LastPlayed, &g.DateAdded,
@@ -241,7 +247,7 @@ func (s *Store) GetGameContents(gameID string) ([]GameContent, error) {
 func (s *Store) GetGameDLCs(parentID string) ([]GameListRow, error) {
 	rows, err := s.db.Query(`
 SELECT g.id, g.title, g.sort_title, g.enrichment_status,
-       g.is_complete_edition, g.parent_id, g.artwork,
+       g.is_complete_edition, g.is_dlc, g.parent_id, g.artwork,
        g.steam_deck_verified, g.proton_rating, g.is_installed,
        g.play_status, g.rating, g.is_favorite, g.is_hidden, g.play_time_minutes,
        NULL, NULL, NULL, 0
@@ -255,7 +261,7 @@ FROM games g WHERE g.parent_id = ? ORDER BY g.sort_title`, parentID)
 		var r GameListRow
 		if err := rows.Scan(
 			&r.ID, &r.Title, &r.SortTitle, &r.EnrichmentStatus,
-			&r.IsCompleteEdition, &r.ParentID, &r.ArtworkRaw,
+			&r.IsCompleteEdition, &r.IsDLC, &r.ParentID, &r.ArtworkRaw,
 			&r.SteamDeckVerifiedRaw, &r.ProtonRatingRaw, &r.IsInstalled,
 			&r.PlayStatusRaw, &r.Rating, &r.IsFavorite, &r.IsHidden, &r.PlayTimeMinutes,
 			&r.GenresRaw, &r.TagsRaw, &r.OwnedStoresRaw, &r.MultiStoreOwned,
@@ -352,6 +358,9 @@ func (s *Store) CountMatchingGames(p ListGamesParams) (int, error) {
 	}
 	if p.Favorites {
 		where = append(where, "g.is_favorite = 1")
+	}
+	if p.DLC {
+		where = append(where, "g.is_dlc = 1")
 	}
 
 	joins := ""
@@ -2462,6 +2471,7 @@ type InsertGameParams struct {
 	Windows          bool
 	Mac              bool
 	Linux            bool
+	IsDLC            bool
 }
 
 // InsertGame inserts a new game row; silently skips if the ID already exists.
@@ -2469,11 +2479,11 @@ func (s *Store) InsertGame(p InsertGameParams) error {
 	_, err := s.db.Exec(`
 INSERT OR IGNORE INTO games
     (id, title, sort_title, developer, description, short_description,
-     release_date, enrichment_status, artwork, windows, mac, linux)
-VALUES (?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?, ?, ?)`,
+     release_date, enrichment_status, artwork, windows, mac, linux, is_dlc)
+VALUES (?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?, ?, ?, ?)`,
 		p.ID, p.Title, p.SortTitle, p.Developer,
 		p.Description, p.ShortDescription, p.ReleaseDate,
-		p.ArtworkJSON, p.Windows, p.Mac, p.Linux,
+		p.ArtworkJSON, p.Windows, p.Mac, p.Linux, p.IsDLC || IsDLCTitle(p.Title),
 	)
 	return err
 }

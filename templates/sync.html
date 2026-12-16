@@ -62,6 +62,38 @@
             <div class="text-xs text-gray-700 mt-3">Last: {{ if .LastInstallSync }}{{ .LastInstallSync }}{{ else }}Never{{ end }}</div>
         </div>
 
+        <!-- ── Heroic Library Import ─────────────────────────── -->
+        <div class="sync-card">
+            <div class="sync-card-title">Heroic Library Import</div>
+            <p class="text-xs text-gray-500 mb-3">
+                Import owned games and DLC from Heroic's local library cache. Covers Epic Games
+                and Amazon Games; GOG is skipped because the server syncs it daily.
+                You can also place <code class="text-gray-300">heroic_library.json</code> in Nisaba's
+                data directory and run Full Sync to import it automatically.
+            </p>
+
+            <div class="bg-gray-950 rounded p-3 mb-3 border border-gray-800">
+                <div class="filter-heading mb-1 text-amber-500">How to export</div>
+                <ol class="text-xs text-gray-400 list-decimal ml-4 space-y-1">
+                    <li>On the machine running Heroic, run <code class="text-gray-300">./scripts/export-heroic.sh</code>.</li>
+                    <li>Upload the generated <code class="text-gray-300">heroic_library.json</code> below.</li>
+                </ol>
+            </div>
+
+            <form hx-post="/sync/heroic"
+                  hx-target="#sync-status"
+                  hx-swap="outerHTML"
+                  hx-encoding="multipart/form-data"
+                  class="flex items-center gap-2 flex-wrap">
+                <input type="file" name="file" accept=".json,application/json" required
+                    class="text-xs text-gray-400 bg-gray-800 border border-gray-700 rounded-lg px-2 py-2 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-gray-700 file:text-gray-200" />
+                <button type="submit"
+                    class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">
+                    Import Heroic Library
+                </button>
+            </form>
+        </div>
+
         <!-- ── Playnite Library Sync ─────────────────────────── -->
         <div class="sync-card">
             <div class="sync-card-title">Playnite Library Sync</div>

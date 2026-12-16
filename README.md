@@ -59,18 +59,29 @@ schema.sql                 SQLite schema
 
 ### Sync pipeline
 
-Ownership arrives over two independent paths. Steam is fetched from Valve; every
-other store comes from Playnite on Windows, which posts to `/api/sync/playnite`:
+Ownership arrives from three paths. Steam is fetched from Valve and GOG syncs
+server-side once a day; Epic Games and Amazon Games come from a Heroic library
+export uploaded on the Sync page (`/sync/heroic`). The remaining stores (Xbox,
+PlayStation, EA App, Battle.net, Nintendo) are static Playnite-era data. The
+Playnite endpoint (`/api/sync/playnite`) remains available for manual use:
 
 ```
 Steam ownership (Steam Web API)                          ─┐
-Playnite automated sync (all stores except GOG;           ├─→ IGDB enrichment → RAWG fallback → review queue
-  title-based deduplication fallback)                    ─┤
+Heroic library upload (Epic Games, Amazon Games)          ├─→ IGDB enrichment → RAWG fallback → review queue
 GOG library (server-side, once a day)                    ─┘
 ```
 
 **Notes:**
 
+- The Heroic export script lives at `scripts/export_heroic_library.py`; run it
+  with the wrapper `./scripts/export-heroic.sh` (it selects `~/.config/heroic`
+  on Linux and the macOS path when present) and upload the generated
+  `heroic_library.json`. Alternatively place `heroic_library.json` in Nisaba's
+  data directory (`/data/heroic_library.json` in Docker) and Full Sync imports it
+  automatically. GOG entries and GOG DLC are skipped because the server owns
+  that store; Epic DLC entries are imported as DLC-flagged library rows. DLC
+  titles are also detected library-wide for every import path and can be
+  filtered with the library's **DLC** quick filter.
 - The Playnite sync excludes games in the "Steam Family Sharing" category, so
   only personal ownership is tracked, and it does not send GOG games — the
   server owns that store.

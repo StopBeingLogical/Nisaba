@@ -20,6 +20,11 @@
                 <div class="text-xs font-medium truncate">{{ .Title }}</div>
             </div>
 
+            <!-- DLC badge (top left) -->
+            {{ if .IsDLC }}
+            <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-blue-500/90 text-[9px] font-bold uppercase tracking-wide text-white" title="Downloadable content">DLC</span>
+            {{ end }}
+
             <!-- Store badges (bottom left) -->
             <div class="absolute bottom-1 left-1 flex gap-0.5">
                 {{ range .OwnedStores }}

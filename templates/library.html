@@ -67,6 +67,13 @@
                         hx-include=".filter-input" />
                     <span>Favorites</span>
                 </label>
+                <label class="filter-row">
+                    <input type="checkbox" name="dlc" value="1"
+                        class="filter-input"
+                        hx-get="/library" hx-trigger="change" hx-target="#game-grid"
+                        hx-include=".filter-input" />
+                    <span>DLC</span>
+                </label>
             </div>
 
             <!-- Platform -->

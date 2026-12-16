@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS games (
                             CHECK (enrichment_status IN ('matched', 'scraped', 'needs_review', 'manual')),
     last_enriched       TEXT,
     is_complete_edition INTEGER NOT NULL DEFAULT 0,
+    is_dlc              INTEGER NOT NULL DEFAULT 0,
     parent_id           TEXT REFERENCES games(id),
 
     -- Artwork — JSON: { cover, square, background, logo, icon } each { url, source }

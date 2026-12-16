@@ -9,6 +9,8 @@
 ---
 
 ## Top-Level Changes (Major only)
+- Added `scripts/export-heroic.sh` wrapper that finds the local Heroic cache directory and runs `export_heroic_library.py` (2026-12-16)
+- Added a manual Heroic library import: run `scripts/export_heroic_library.py` on the Heroic machine and upload `heroic_library.json` on the Sync page to update Epic and Amazon Games ownership; Full Sync also picks up `heroic_library.json` from the data directory automatically. Epic DLC entries are imported as DLC-flagged rows with a DLC badge, and game cards now show the existing "Has DLC" indicator when contents are present; removed the unrouted legacy Heroic upload handler and the unused `heroic.library_path` setting (2026-12-16)
 - Games that stores list under a different name than IGDB shows are now found: IGDB keeps an **alternative-names index**, and asking it recovered **10 of the 55** rows that matched nothing under their own name — three of them exactly (`UBERMOSH:BLACK` is IGDB's `Ubermosh: Black`) plus `Grand Theft Auto V Legacy` → `Grand Theft Auto V`. It is tried only when every name-based query has failed, so it costs nothing on a normal search. The queue went **221 → 231** rows with a candidate, 57 → **47** without (2026-09-17)
 - **The scorer is not being changed, and that is now a measured decision rather than an opinion.** Ranking the four options against the 50 verdicts you've given: the shipped scorer puts the confirmed entry first in **39/50**, a coverage-based reshuffle manages **43/50** — but it also swaps in wrong-but-longer names on 16 rows of the queue (`Temple of Elemental Evil` → `Dungeons & Dragons Online: The Temple of Elemental Evil`, `Deus Ex GOTY` → `Deus Ex: Human Revolution`), so it is not the improvement it looks like. Every option leaves the same 12 rejections ranked first. **No confirmed answer is missing from the search results — 0 of 50** — so the search reaches every game you approved (2026-09-17)
 - Bracketed notes now come out of a title wherever they sit, not only at the end: the eight `Heroes Chronicles [Chapter N] - …` rows and both `Leisure Suit Larry (VGA)` rows matched **nothing** until the marker left the middle of the query. **10 of the 67** rows still empty gained a candidate; of the 30 rows that already had one and carry a bracket, **none scored worse** (2026-09-17)
@@ -40,6 +42,8 @@
 - Added 3 lowest prices display on wishlist detail pages (2026-06-28)
 
 ## db/ Changes
+- Added additive `games.is_dlc` column and wired `HasSeparateDLC` to real DLC contents/children so the library "Has DLC" indicator renders (2026-12-16)
+- DLC identification is now library-wide: shared title detection runs on every `InsertGame` path, existing rows are backfilled at startup, and the library has a DLC quick filter (2026-12-16)
 - `match_review_candidates` stores the ranked candidates behind the shortlist; `enrichment_queue` is dropped as write-only dead code (2026-09-17)
 - New `sync/enrich_single.go` provides the single-game link-and-enrich path shared by `/review`, `Rehydrate` and manual game add, replacing the broken `SetIGDBMatch` + `EnqueueEnrichment` pair (2026-09-17)
 - `sync/igdb_search_test.go` pins the search cleaning with 28 cases, 17 of them real library titles that previously returned nothing (2026-09-17)
@@ -66,6 +70,8 @@
 - Added migration: price_thresholds table with 4 seeded default rows (2026-06-28)
 
 ## handlers/ Changes
+- Added `POST /sync/heroic`, which accepts an uploaded Heroic JSON export and imports Epic and Amazon ownership as a `sync_log` type `ownership` run (2026-12-16)
+- Added a DLC quick filter to the library sidebar and shared title-based DLC flagging for all game rows (2026-12-16)
 - Added `/match-review` with a side-by-side queue, a persisted Yes/No verdict per game, filter tabs (undecided / yes / no / all) and a background candidate search with a progress bar. Rows with a candidate sort first, candidates already matched to another game are flagged, and a cleared radio writes the row back to undecided rather than keeping its old answer (2026-09-17)
 - The full sync now enriches wishlist entries as well as games. The wishlist pass had no caller since commit 9557160, so every entry added after 2026-04-23 arrived with no IGDB id and no cover art — 396 of 676 on the live database (2026-09-17)
 - Playnite runs record to `sync_log` and `sync_errors` as type `ownership`; the old `playnite` value failed the schema's CHECK, so those runs and their errors were silently discarded and never reached Recent Activity (2026-09-16)
@@ -89,6 +95,7 @@
 - Added 3 lowest prices display to wishlist detail page (2026-06-28)
 
 ## sync/ Changes
+- Replaced the dead three-file Heroic importer with a parser for the flat Heroic JSON export; GOG entries are skipped because the daily server sync owns that store (2026-12-16)
 - `altNameGames` asks IGDB's separate `alternative_names` endpoint and resolves the hits to games; `SearchGame` consults it only after every name-based form has failed, so two requests are paid only by rows that would otherwise come back empty. Measured 10 of 55 recovered, 3 exact — and 2 wrong, because the store's `Football Manager 2024 Pre-game editor` is a tool that the index maps to the game (2026-09-17)
 - `IGDBClient.post` is now the single place a request leaves the package, so the 4-requests-per-second floor applies to every endpoint and cannot be bypassed by adding one (2026-09-17)
 - `stripBracketSegments` removes every `(…)` / `[…]` group from a search query wherever it sits, including one that never closes; a mid-title marker like `[Chapter 1]` was why a whole series found nothing. A decorator removal can reopen a gap before punctuation, so the separator cleanup runs again after cleaning (2026-09-17)

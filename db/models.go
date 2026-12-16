@@ -39,6 +39,7 @@ type GameListRow struct {
 	SortTitle             string
 	EnrichmentStatus      string
 	IsCompleteEdition     bool
+	IsDLC                 bool
 	ParentID              sql.NullString
 	ArtworkRaw            sql.NullString
 	SteamDeckVerifiedRaw  sql.NullString
@@ -53,13 +54,14 @@ type GameListRow struct {
 	TagsRaw               sql.NullString // comma-separated
 	OwnedStoresRaw        sql.NullString // comma-separated
 	MultiStoreOwned       bool           // true if the game is owned on more than one store
+	HasDLCFlag            bool           // true if the game has DLC contents or child entries
 }
 
 func (g GameListRow) Artwork() Artwork        { return ParseArtwork(g.ArtworkRaw) }
 func (g GameListRow) OwnedStores() []string   { return splitCSV(g.OwnedStoresRaw) }
 func (g GameListRow) Genres() []string        { return splitCSV(g.GenresRaw) }
 func (g GameListRow) Tags() []string          { return splitCSV(g.TagsRaw) }
-func (g GameListRow) HasSeparateDLC() bool    { return false }
+func (g GameListRow) HasSeparateDLC() bool    { return g.HasDLCFlag }
 // SteamDeckVerified returns a plain string for template eq comparisons.
 func (g GameListRow) SteamDeckVerified() string { return g.SteamDeckVerifiedRaw.String }
 func (g GameListRow) ProtonRating() string      { return g.ProtonRatingRaw.String }
@@ -81,6 +83,7 @@ type GameDetail struct {
 	EnrichmentStatus  string
 	LastEnriched      sql.NullString
 	IsCompleteEdition bool
+	IsDLC             bool
 	ParentID          sql.NullString
 	ArtworkRaw        sql.NullString
 	Windows           bool

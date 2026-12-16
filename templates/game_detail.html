@@ -34,6 +34,7 @@
                     {{ if .Game.Publisher }}<span class="text-gray-600">/ {{ .Game.Publisher }}</span>{{ end }}
                     {{ if .Game.ReleaseDate }}<span class="text-gray-600">·</span><span>{{ .Game.ReleaseDate }}</span>{{ end }}
                     {{ if .Game.PlayTimeDisplay }}<span class="text-gray-600">·</span><span class="text-gray-300">{{ .Game.PlayTimeDisplay }}</span>{{ end }}
+                    {{ if .Game.IsDLC }}<span class="text-xs bg-blue-500/90 text-white px-2 py-0.5 rounded font-semibold">DLC</span>{{ end }}
                     <span class="badge badge-{{ .Game.EnrichmentStatus }}">{{ .Game.EnrichmentStatus }}</span>
                     {{ if eq .Game.EnrichmentStatus "needs_review" }}
                     <a href="/review/{{ .Game.ID }}/search" class="text-amber-400 hover:text-amber-300 text-xs">Match on IGDB →</a>

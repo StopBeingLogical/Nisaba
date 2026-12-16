@@ -81,6 +81,11 @@ func main() {
 
 	// ── Handler dependencies ──────────────────────────────────
 	store := db.New(sqlDB)
+	if n, err := store.BackfillDLCFlags(); err != nil {
+		log.Printf("warn: backfill DLC flags: %v", err)
+	} else if n > 0 {
+		log.Printf("Backfilled DLC flag on %d games", n)
+	}
 
 	// Clear prices from sources that are no longer active.
 	if err := store.ClearStalePrices("allkeyshop"); err != nil {
@@ -146,6 +151,7 @@ func main() {
 		r.Get("/sync", h.SyncPanel)
 		r.Post("/sync/all", h.SyncAll)
 		r.Post("/sync/install", h.SyncInstallState)
+		r.Post("/sync/heroic", h.ImportHeroic)
 
 		// Logs
 		r.Get("/logs", h.Logs)
@@ -215,6 +221,7 @@ func runMigrations(sqlDB *sql.DB) error {
 	}
 	additive := []string{
 		`ALTER TABLE wishlist_entries ADD COLUMN flag_remove INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE games ADD COLUMN is_dlc INTEGER NOT NULL DEFAULT 0`,
 		`CREATE TABLE IF NOT EXISTS price_thresholds (
 			id        INTEGER PRIMARY KEY AUTOINCREMENT,
 			label     TEXT    NOT NULL,

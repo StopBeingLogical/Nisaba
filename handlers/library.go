@@ -38,6 +38,7 @@ func (h *Handler) Library(w http.ResponseWriter, r *http.Request) {
 		Platform:  q.Get("platform"),
 		Installed: q.Get("installed") == "1",
 		Favorites: q.Get("favorites") == "1",
+		DLC:       q.Get("dlc") == "1",
 	}
 	if v := q.Get("q"); v != "" {
 		p.Search = &v
@@ -191,6 +192,7 @@ type GameView struct {
 	ReleaseDate       string
 	EnrichmentStatus  string
 	IsCompleteEdition bool
+	IsDLC             bool
 	Windows           bool
 	Mac               bool
 	Linux             bool
@@ -216,6 +218,7 @@ func gameDetailView(g *db.GameDetail) GameView {
 		SortTitle:         g.SortTitle,
 		EnrichmentStatus:  g.EnrichmentStatus,
 		IsCompleteEdition: g.IsCompleteEdition,
+		IsDLC:             g.IsDLC,
 		Windows:           g.Windows,
 		Mac:               g.Mac,
 		Linux:             g.Linux,

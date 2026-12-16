@@ -25,7 +25,6 @@ type AppConfig struct {
 	GOGClientSecretSet  bool
 	GOGTokenStatus      string // "valid", "expired", or ""
 	GOGTokenExpiry      string // human-readable expiry time
-	HeroicLibraryPath   string
 	SessionHours        string
 	PasswordSet         bool
 }
@@ -58,7 +57,6 @@ func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
 		SyncAPIKeySet:       cfg["sync.api_secret"] != "",
 		GOGRefreshTokenSet:  cfg["gog.refresh_token"] != "",
 		GOGClientSecretSet:  cfg["gog.client_secret"] != "",
-		HeroicLibraryPath:   orDefault(cfg["heroic.library_path"], "./store_library_files"),
 		SessionHours:        orDefault(cfg["auth.session_hours"], "12"),
 		PasswordSet:         cfg["auth.password_hash"] != "",
 	}
@@ -94,7 +92,6 @@ func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) {
 		"pricing.currency":              r.FormValue("currency"),
 		"steam.user_id":                 r.FormValue("steam_user_id"),
 		"igdb.client_id":                r.FormValue("igdb_client_id"),
-		"heroic.library_path":           r.FormValue("heroic_library_path"),
 	}
 
 	// Only update secrets if non-empty (empty = "don't change existing value")

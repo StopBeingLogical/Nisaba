@@ -108,6 +108,27 @@ func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
 			log.Printf("sync-all ownership: %s", e)
 		}
 
+		// 1b. Heroic export file placed in the data directory (optional).
+		heroicAdded := 0
+		heroicPath := filepath.Join(h.dataDir, "heroic_library.json")
+		if data, readErr := os.ReadFile(heroicPath); readErr == nil {
+			log.Printf("sync-all: step — Heroic library import (%s)", heroicPath)
+			setStep("Importing Heroic library…")
+			heroicResult, importErr := storesync.ImportHeroicLibrary(h.store, data)
+			if importErr != nil {
+				log.Printf("sync-all: Heroic import failed: %v", importErr)
+			} else {
+				heroicAdded = heroicResult.Added
+				log.Printf("sync-all: Heroic import done — +%d games, %d updated, %d skipped, %d errors",
+					heroicResult.Added, heroicResult.Updated, heroicResult.Skipped, len(heroicResult.Errors))
+				for _, e := range heroicResult.Errors {
+					log.Printf("sync-all heroic: %s", e)
+				}
+			}
+		} else if !os.IsNotExist(readErr) {
+			log.Printf("sync-all: Heroic import skipped: %v", readErr)
+		}
+
 		// 2. Wishlist (Steam is the only wishlist source)
 		log.Printf("sync-all: step — Steam wishlist")
 		setStep("Syncing Steam wishlist…")
@@ -241,10 +262,10 @@ func (h *Handler) SyncAll(w http.ResponseWriter, r *http.Request) {
 
 		summary := fmt.Sprintf(
 			"Full sync complete — +%d owned, %d wishlist, %d prices updated%s",
-			ownerResult.Added, wlResult.Added, pResult.Updated, enrichNote,
+			ownerResult.Added+heroicAdded, wlResult.Added, pResult.Updated, enrichNote,
 		)
 		finish(summary)
-		finishLog("done", "", ownerResult.Added+wlResult.Added, pResult.Updated)
+		finishLog("done", "", ownerResult.Added+heroicAdded+wlResult.Added, pResult.Updated)
 	}()
 
 	status := syncStatusData{
@@ -535,63 +556,61 @@ func (h *Handler) SyncMysteryPacks(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// UploadHeroicFiles accepts multipart-uploaded Heroic library JSON files.
-func (h *Handler) UploadHeroicFiles(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		http.Error(w, "parse form: "+err.Error(), http.StatusBadRequest)
-		return
+// ImportHeroic accepts an uploaded Heroic library JSON export and imports Epic
+// Games and Amazon Games ownership from it.
+func (h *Handler) ImportHeroic(w http.ResponseWriter, r *http.Request) {
+	fail := func(msg string) {
+		h.renderPartial(w, "sync_status_partial.html", syncStatusData{Running: false, LastMessage: msg})
 	}
 
-	tmpDir, err := os.MkdirTemp("", "heroic-upload-*")
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		fail("Heroic import failed: " + err.Error())
+		return
+	}
+	file, _, err := r.FormFile("file")
 	if err != nil {
-		http.Error(w, "temp dir: "+err.Error(), http.StatusInternalServerError)
+		fail("Heroic import failed: " + err.Error())
 		return
 	}
-	defer os.RemoveAll(tmpDir)
+	defer file.Close()
 
-	allowed := map[string]bool{
-		"legendary_library.json": true,
-		"gog_library.json":       true,
-		"nile_library.json":      true,
-	}
-	for _, fh := range r.MultipartForm.File["files"] {
-		name := filepath.Base(fh.Filename)
-		if !allowed[name] {
-			continue
-		}
-		src, err := fh.Open()
-		if err != nil {
-			continue
-		}
-		dst, err := os.Create(filepath.Join(tmpDir, name))
-		if err != nil {
-			src.Close()
-			continue
-		}
-		io.Copy(dst, src)
-		src.Close()
-		dst.Close()
-	}
-
-	results, err := storesync.ImportHeroicLibraries(h.store, tmpDir)
+	data, err := io.ReadAll(io.LimitReader(file, 16<<20))
 	if err != nil {
-		status := syncStatusData{Running: false, LastMessage: "Heroic import failed: " + err.Error()}
-		h.renderPartial(w, "sync_status_partial.html", status)
+		fail("Heroic import failed: " + err.Error())
 		return
 	}
 
-	var parts []string
-	var totalAdded, totalErrors int
-	for _, res := range results {
-		parts = append(parts, fmt.Sprintf("%s: +%d", res.Store, res.Added))
-		totalAdded += res.Added
-		totalErrors += len(res.Errors)
-		for _, e := range res.Errors {
-			log.Printf("heroic upload [%s]: %s", res.Store, e)
+	logID, _ := h.store.StartSync("ownership")
+	result, err := storesync.ImportHeroicLibrary(h.store, data)
+	if err != nil {
+		if logID > 0 {
+			_ = h.store.FinishSync(logID, "failed", 0, 0, err.Error())
 		}
+		fail("Heroic import failed: " + err.Error())
+		return
 	}
-	msg := fmt.Sprintf("Heroic import complete — %s (%d total, %d errors)", strings.Join(parts, ", "), totalAdded, totalErrors)
+
+	status := "done"
+	errMsg := ""
+	if len(result.Errors) > 0 {
+		status = "partial"
+		errMsg = fmt.Sprintf("%d errors encountered", len(result.Errors))
+		runID := time.Now().Format(time.RFC3339)
+		_ = h.store.AppendSyncErrors("ownership", runID, result.Errors)
+	}
+	if logID > 0 {
+		_ = h.store.FinishSync(logID, status, result.Added, result.Updated, errMsg)
+	}
+	for _, e := range result.Errors {
+		log.Printf("heroic import: %s", e)
+	}
+
 	h.cleanupWishlistLinks()
-	status := syncStatusData{Running: false, LastMessage: msg}
-	h.renderPartial(w, "sync_status_partial.html", status)
+	msg := fmt.Sprintf("Heroic import complete — %d added, %d updated, %d skipped (%d errors)",
+		result.Added, result.Updated, result.Skipped, len(result.Errors))
+	h.renderPartial(w, "sync_status_partial.html", syncStatusData{
+		Running:     false,
+		LastMessage: msg,
+		Errors:      result.Errors,
+	})
 }
