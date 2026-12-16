@@ -37,8 +37,8 @@
                     {{ else if eq .SteamDeckVerified "unsupported" }}
                     <span class="deck-badge deck-unsupported" title="Steam Deck Unsupported"></span>
                     {{ end }}
-                    {{ if .LibraryID.Valid }}
-                    <span class="text-xs text-amber-500 font-medium">Owned</span>
+                    {{ if .IsOwned }}
+                    <span class="text-xs px-1.5 py-0.5 bg-amber-500/15 text-amber-400 rounded font-medium">In Library</span>
                     {{ end }}
                     {{ if .IsDuplicate }}
                     <span class="text-xs px-1.5 py-0.5 bg-orange-500/15 text-orange-400 rounded font-medium">Duplicate</span>

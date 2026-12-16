@@ -741,7 +741,11 @@ SELECT w.id, w.library_id, w.title, w.sort_title, w.enrichment_status,
        CASE WHEN
            (w.igdb_id IS NOT NULL AND EXISTS (SELECT 1 FROM wishlist_entries d WHERE d.igdb_id = w.igdb_id AND d.id != w.id))
            OR EXISTS (SELECT 1 FROM wishlist_entries d WHERE LOWER(d.title) = LOWER(w.title) AND d.id != w.id)
-       THEN 1 ELSE 0 END AS is_duplicate
+       THEN 1 ELSE 0 END AS is_duplicate,
+       CASE WHEN w.library_id IS NOT NULL
+           OR (w.igdb_id IS NOT NULL AND EXISTS (SELECT 1 FROM games g WHERE g.igdb_id = w.igdb_id AND g.parent_id IS NULL))
+           OR EXISTS (SELECT 1 FROM wishlist_stores ws JOIN game_stores gs ON gs.store = ws.store AND gs.store_id = ws.store_id AND gs.owned = 1 WHERE ws.wishlist_id = w.id)
+       THEN 1 ELSE 0 END AS is_owned
 FROM wishlist_entries w
 WHERE %s ORDER BY %s`, strings.Join(where, " AND "), orderBy)
 
@@ -760,7 +764,7 @@ WHERE %s ORDER BY %s`, strings.Join(where, " AND "), orderBy)
 			&r.HistoricalLowPrice, &r.HistoricalLowStore,
 			&r.TargetPrice, &r.Priority, &r.DateAdded,
 			&r.TagsRaw, &r.StoresRaw,
-			&r.FlagRemove, &r.IsDuplicate,
+			&r.FlagRemove, &r.IsDuplicate, &r.IsOwned,
 		); err != nil {
 			return nil, err
 		}
@@ -1041,7 +1045,11 @@ SELECT w.id, w.library_id, w.igdb_id, w.title, w.sort_title, w.enrichment_status
        w.historical_low_price, w.historical_low_store,
        w.last_price_sync, w.target_price, w.preferred_store,
        w.priority, w.notes, w.date_added,
-       (SELECT GROUP_CONCAT(tag) FROM wishlist_tags WHERE wishlist_id = w.id) AS tags
+       (SELECT GROUP_CONCAT(tag) FROM wishlist_tags WHERE wishlist_id = w.id) AS tags,
+       CASE WHEN w.library_id IS NOT NULL
+           OR (w.igdb_id IS NOT NULL AND EXISTS (SELECT 1 FROM games g WHERE g.igdb_id = w.igdb_id AND g.parent_id IS NULL))
+           OR EXISTS (SELECT 1 FROM wishlist_stores ws JOIN game_stores gs ON gs.store = ws.store AND gs.store_id = ws.store_id AND gs.owned = 1 WHERE ws.wishlist_id = w.id)
+       THEN 1 ELSE 0 END AS is_owned
 FROM wishlist_entries w
 WHERE w.id = ?`, id).Scan(
 		&r.ID, &r.LibraryID, &r.IGDBId, &r.Title, &r.SortTitle, &r.EnrichmentStatus,
@@ -1050,7 +1058,7 @@ WHERE w.id = ?`, id).Scan(
 		&r.HistoricalLowPrice, &r.HistoricalLowStore,
 		&r.LastPriceSync, &r.TargetPrice, &r.PreferredStore,
 		&r.Priority, &r.Notes, &r.DateAdded,
-		&r.TagsRaw,
+		&r.TagsRaw, &r.IsOwned,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -1531,7 +1539,11 @@ w.historical_low_price, w.historical_low_store,
 w.target_price, w.priority, w.date_added,
 (SELECT GROUP_CONCAT(tag)   FROM wishlist_tags   WHERE wishlist_id = w.id) AS tags,
 (SELECT GROUP_CONCAT(store) FROM wishlist_stores WHERE wishlist_id = w.id) AS stores,
-w.flag_remove`
+w.flag_remove,
+CASE WHEN w.library_id IS NOT NULL
+    OR (w.igdb_id IS NOT NULL AND EXISTS (SELECT 1 FROM games g WHERE g.igdb_id = w.igdb_id AND g.parent_id IS NULL))
+    OR EXISTS (SELECT 1 FROM wishlist_stores ws JOIN game_stores gs ON gs.store = ws.store AND gs.store_id = ws.store_id AND gs.owned = 1 WHERE ws.wishlist_id = w.id)
+THEN 1 ELSE 0 END AS is_owned`
 
 func scanWishlistRows(rows interface {
 	Next() bool
@@ -1550,7 +1562,7 @@ func scanWishlistRows(rows interface {
 			&r.HistoricalLowPrice, &r.HistoricalLowStore,
 			&r.TargetPrice, &r.Priority, &r.DateAdded,
 			&r.TagsRaw, &r.StoresRaw,
-			&r.FlagRemove,
+			&r.FlagRemove, &r.IsOwned,
 		); err != nil {
 			return nil, err
 		}

@@ -177,6 +177,7 @@ type WishlistRow struct {
 	StoresRaw               sql.NullString
 	FlagRemove              bool
 	IsDuplicate             bool // only populated by ListWishlist
+	IsOwned                 bool
 }
 
 func (w WishlistRow) Artwork() Artwork        { return ParseArtwork(w.ArtworkRaw) }
@@ -209,6 +210,7 @@ type WishlistDetailRow struct {
 	Notes                sql.NullString
 	DateAdded            string
 	TagsRaw              sql.NullString
+	IsOwned              bool
 }
 
 func (w WishlistDetailRow) Artwork() Artwork          { return ParseArtwork(w.ArtworkRaw) }

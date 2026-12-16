@@ -31,8 +31,8 @@
                 <h1 class="text-2xl font-bold truncate">{{ .Entry.Title }}</h1>
                 <div class="flex items-center gap-3 mt-1 text-sm text-gray-400">
                     <span class="badge badge-{{ .Entry.EnrichmentStatus }}">{{ .Entry.EnrichmentStatus }}</span>
-                    {{ if .Entry.LibraryID.Valid }}
-                    <span class="text-amber-400 font-semibold">✓ Owned</span>
+                    {{ if .Entry.IsOwned }}
+                    <span class="px-1.5 py-0.5 rounded text-xs bg-amber-500/15 text-amber-400 font-semibold">In Library</span>
                     {{ end }}
                     {{ if .Entry.SteamDeckVerified }}
                     {{ if eq .Entry.SteamDeckVerified "verified" }}
@@ -52,7 +52,7 @@
                     hx-post="/wishlist/{{ .Entry.ID }}/purchased"
                     hx-confirm="Mark {{ .Entry.Title }} as purchased and remove from wishlist?"
                     class="px-3 py-1.5 text-xs bg-green-700 hover:bg-green-600 rounded-lg text-gray-100 transition">
-                    {{ if .Entry.LibraryID.Valid }}View in Library{{ else }}Mark Purchased{{ end }}
+                    {{ if .Entry.IsOwned }}View in Library{{ else }}Mark Purchased{{ end }}
                 </button>
 
                 <button
@@ -125,14 +125,21 @@
             {{ end }}
 
             <!-- Owned in library -->
-            {{ if .Entry.LibraryID.Valid }}
+            {{ if .Entry.IsOwned }}
             <div class="sync-card">
                 <div class="sync-card-title">In Your Library</div>
                 <p class="text-xs text-gray-400 mb-2">You already own this game.</p>
+                {{ if .Entry.LibraryID.Valid }}
                 <a href="/library/{{ .Entry.LibraryID.String }}"
                    class="text-sm text-amber-500 hover:text-amber-400">
                     View library entry →
                 </a>
+                {{ else }}
+                <a href="/library?q={{ .Entry.Title }}"
+                   class="text-sm text-amber-500 hover:text-amber-400">
+                    Find in library →
+                </a>
+                {{ end }}
             </div>
             {{ end }}
 

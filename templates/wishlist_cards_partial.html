@@ -19,8 +19,8 @@
 
             <!-- Badges (top right) -->
             <div class="absolute top-1.5 right-1.5 flex flex-col gap-0.5 items-end">
-                {{ if .LibraryID.Valid }}
-                <span class="text-xs px-1 bg-amber-500/90 text-gray-950 rounded font-semibold leading-4">✓</span>
+                {{ if .IsOwned }}
+                <span class="text-[10px] px-1.5 py-0.5 bg-amber-500/90 text-gray-950 rounded font-semibold leading-4" title="Already in your library">In Library</span>
                 {{ end }}
                 {{ if eq .SteamDeckVerified "verified" }}
                 <span class="deck-badge deck-verified" title="Steam Deck Verified"></span>
