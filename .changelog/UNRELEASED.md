@@ -76,6 +76,8 @@
 - Added migration: price_thresholds table with 4 seeded default rows (2026-06-28)
 
 ## handlers/ Changes
+- Removed the mystery packs section (navigation, pages, routes, API, analysis/sync code, templates and GG.deals settings card); existing database tables are left untouched (2026-12-16)
+- Fixed the wishlist **Already owned** filter to use the same owned-match logic as the **In Library** badge instead of only checking `library_id` (2026-12-16)
 - Wishlist entries now show an **In Library** marker whenever the game matches an owned library game by library link, IGDB id or owned store link, not only when `library_id` was already set (2026-12-16)
 - Full sync pricing step is now a single ITAD on-sale check; GG.deals and reseller steps removed (2026-12-16)
 - Heroic upload imports now run as a background job: the Sync status box switches to "Importing Heroic library…" immediately and polls until the import summary appears, instead of blocking for 40–70 seconds with no feedback (2026-12-16)

@@ -18,7 +18,6 @@ type AppConfig struct {
 	IGDBClientID        string
 	IGDBClientSecretSet bool
 	RAWGAPIKeySet       bool
-	GGDealsAPIKeySet    bool
 	ITADAPIKeySet       bool
 	SyncAPIKeySet       bool
 	GOGRefreshTokenSet  bool
@@ -52,7 +51,6 @@ func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
 		IGDBClientID:        cfg["igdb.client_id"],
 		IGDBClientSecretSet: cfg["igdb.client_secret"] != "",
 		RAWGAPIKeySet:       cfg["rawg.api_key"] != "",
-		GGDealsAPIKeySet:    cfg["ggdeals.api_key"] != "",
 		ITADAPIKeySet:       cfg["itad.api_key"] != "",
 		SyncAPIKeySet:       cfg["sync.api_secret"] != "",
 		GOGRefreshTokenSet:  cfg["gog.refresh_token"] != "",
@@ -99,7 +97,6 @@ func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) {
 		{"steam_api_key", "steam.api_key"},
 		{"igdb_client_secret", "igdb.client_secret"},
 		{"rawg_api_key", "rawg.api_key"},
-		{"ggdeals_api_key", "ggdeals.api_key"},
 		{"itad_api_key", "itad.api_key"},
 		{"sync_api_secret", "sync.api_secret"},
 		{"gog_refresh_token", "gog.refresh_token"},

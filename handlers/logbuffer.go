@@ -154,7 +154,6 @@ func classifyMessage(msg string) (label, kind string) {
 		{"sync-all: step — Steam ownership", "Starting Steam ownership sync", "step"},
 		{"sync-all: step — Steam wishlist", "Starting Steam wishlist sync", "step"},
 		{"sync-all: step — GOG wishlist", "Starting GOG wishlist sync", "step"},
-		{"sync-all: step — GG.deals pricing", "Starting GG.deals pricing sync", "step"},
 		{"sync-all: step — reseller pricing", "Starting reseller pricing sync", "step"},
 		{"sync-all: step — IGDB enrichment", "Starting IGDB enrichment", "step"},
 		// sync-all completions
@@ -163,7 +162,6 @@ func classifyMessage(msg string) (label, kind string) {
 		{"sync-all: GOG wishlist done", "GOG wishlist complete", "done"},
 		{"sync-all: GOG wishlist skipped", "GOG wishlist skipped", "info"},
 		{"sync-all: linked", "Linked wishlist entries to library", "info"},
-		{"sync-all: GG.deals done", "GG.deals pricing complete", "done"},
 		{"sync-all: resellers done", "Reseller pricing complete", "done"},
 		{"sync-all: enrichment progress", "Enrichment progress", "progress"},
 		{"sync all done", "Full sync complete", "done"},
@@ -194,7 +192,6 @@ func classifyMessage(msg string) (label, kind string) {
 		{"sync-all gog wishlist", "GOG wishlist error", "error"},
 		{"sync-all pricing", "Pricing error", "error"},
 		{"sync-all reseller", "Reseller error", "error"},
-		{"ggdeals pricing", "GG.deals error", "error"},
 		{"reseller pricing fatal", "Reseller fatal error", "error"},
 		{"protondb ", "ProtonDB error", "error"},
 		{"persist pricing errors", "Error saving pricing log", "error"},

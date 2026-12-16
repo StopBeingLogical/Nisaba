@@ -23,15 +23,6 @@ type enrichState struct {
 	lastMsg string
 }
 
-// mysteryPackState tracks a running mystery pack analysis.
-type mysteryPackState struct {
-	mu      sync.Mutex
-	running bool
-	done    int
-	total   int
-	lastMsg string
-}
-
 // syncAllState tracks the sequenced full-sync job.
 type syncAllState struct {
 	mu      sync.Mutex
@@ -83,8 +74,6 @@ var pageTemplates = []string{
 	"logs.html",
 	"review.html",
 	"match_review.html",
-	"mystery_packs.html",
-	"mystery_pack_detail.html",
 }
 
 // Handler holds shared dependencies for all HTTP handlers.
@@ -108,7 +97,6 @@ type Handler struct {
 	heroicImport heroicImportState
 	matchFind    matchFindState
 	matchApply   matchApplyState
-	mysteryPack  mysteryPackState
 	dataDir      string
 }
 
@@ -124,9 +112,6 @@ func New(store *db.Store, tmplFS fs.FS, funcMap template.FuncMap, dataDir string
 			"sync_status_partial.html",
 			"review_results_partial.html",
 			"settings_thresholds_partial.html",
-			"mystery_pack_analysis_partial.html",
-			"mystery_pack_game_add_partial.html",
-			"mystery_pack_games_section_partial.html",
 			"match_row_partial.html",
 			"match_search_results_partial.html",
 		),
@@ -174,9 +159,6 @@ var partials = []string{
 	"sync_status_partial.html",
 	"review_results_partial.html",
 	"settings_thresholds_partial.html",
-	"mystery_pack_analysis_partial.html",
-	"mystery_pack_game_add_partial.html",
-	"mystery_pack_games_section_partial.html",
 	"match_row_partial.html",
 }
 
