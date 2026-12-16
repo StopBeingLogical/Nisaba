@@ -9,6 +9,7 @@
 ---
 
 ## Top-Level Changes (Major only)
+- Removed the Install State and Playnite Library Sync sections from the Sync page; Humble Bundle and itch.io now appear in the library Store filter and manual Add Game store selector (2026-12-16)
 - Heroic library export/import now covers Heroic 3.0's new stores as well: Steam, itch.io and Humble Bundle (alongside Epic Games and Amazon Games). Not-connected stores in Heroic's cache are skipped with a message instead of failing the export (2026-12-16)
 - Added `scripts/export-heroic.sh` wrapper that finds the local Heroic cache directory and runs `export_heroic_library.py` (2026-12-16)
 - Added a manual Heroic library import: run `scripts/export_heroic_library.py` on the Heroic machine and upload `heroic_library.json` on the Sync page to update Epic and Amazon Games ownership; Full Sync also picks up `heroic_library.json` from the data directory automatically. Epic DLC entries are imported as DLC-flagged rows with a DLC badge, and game cards now show the existing "Has DLC" indicator when contents are present; removed the unrouted legacy Heroic upload handler and the unused `heroic.library_path` setting (2026-12-16)
@@ -71,6 +72,7 @@
 - Added migration: price_thresholds table with 4 seeded default rows (2026-06-28)
 
 ## handlers/ Changes
+- Sync page no longer computes the last install-sync label for the removed Install State card; library page always includes itch.io and Humble Bundle store filters (2026-12-16)
 - Heroic import store mapping recognizes Steam, itch.io and Humble Bundle; library badges cover the new store keys and `storeShortLabel` labels itch.io (2026-12-16)
 - Added `POST /sync/heroic`, which accepts an uploaded Heroic JSON export and imports Epic and Amazon ownership as a `sync_log` type `ownership` run (2026-12-16)
 - Added a DLC quick filter to the library sidebar and shared title-based DLC flagging for all game rows (2026-12-16)

@@ -126,7 +126,7 @@
                         class="filter-input"
                         hx-get="/library" hx-trigger="change" hx-target="#game-grid"
                         hx-include=".filter-input" />
-                    <span class="capitalize">{{ .Store }}</span>
+                    <span class="capitalize">{{ storeShortLabel .Store }}</span>
                     <span class="ml-auto text-gray-500 text-xs">{{ .Count }}</span>
                 </label>
                 {{ end }}

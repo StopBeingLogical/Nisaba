@@ -43,14 +43,9 @@ func (h *Handler) SyncPanel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	recent, _ := h.store.RecentSyncs(20)
-	lastInstall, _ := h.store.LatestSyncByType("install")
 
 	base["RecentSyncs"] = recent
 	base["SyncStatus"] = h.currentSyncStatus()
-
-	if lastInstall != nil && lastInstall.FinishedAt.Valid {
-		base["LastInstallSync"] = formatTime(lastInstall.FinishedAt.String)
-	}
 
 	h.render(w, "sync.html", base)
 }

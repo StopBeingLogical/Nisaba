@@ -98,6 +98,17 @@ func (h *Handler) Library(w http.ResponseWriter, r *http.Request) {
 	totalAll, _ := h.store.CountGames()
 	statuses, _ := h.store.StatusCounts()
 	stores, _ := h.store.StoreCounts()
+	// Keep the Heroic-imported stores visible as filters even before the first
+	// itch.io or Humble Bundle game is imported.
+	seenStores := make(map[string]bool, len(stores))
+	for _, s := range stores {
+		seenStores[s.Store] = true
+	}
+	for _, key := range []string{"itch", "humble"} {
+		if !seenStores[key] {
+			stores = append(stores, db.StoreCount{Store: key})
+		}
+	}
 	genres, _ := h.store.TopGenres(15)
 	tags, _ := h.store.AllTags()
 	deckCounts, _ := h.store.SteamDeckCounts()

@@ -15,9 +15,9 @@
             <div class="sync-card-title">Full Sync</div>
             <p class="text-sm text-gray-400 mb-4">
                 Sync ownership from Steam, Epic, Amazon and the rest. GOG comes
-                from the server, not Playnite. Refresh the Steam wishlist, fetch
-                pricing, run IGDB enrichment, and update Steam Deck compatibility
-                — everything in one shot.
+                from the server. Refresh the Steam wishlist, fetch pricing, run
+                IGDB enrichment, and update Steam Deck compatibility — everything
+                in one shot.
             </p>
             <button
                 hx-post="/sync/all"
@@ -26,40 +26,6 @@
                 class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">
                 Run Full Sync
             </button>
-        </div>
-
-        <!-- ── Install State ─────────────────────────────────── -->
-        <div class="sync-card">
-            <div class="sync-card-title">Install State</div>
-            <p class="text-xs text-gray-500 mb-3">
-                Reads Steam <code class="text-amber-400">appmanifest_*.acf</code> files directly from your browser.
-                Select your <code class="text-gray-300">steamapps</code> folder — you can add multiple before syncing.
-            </p>
-
-            <div class="mb-3">
-                <div class="filter-heading">This device</div>
-                <input type="text" id="install-device-name" placeholder="e.g. Praxis"
-                    class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-amber-500 w-44" />
-            </div>
-
-            <div id="install-folders" class="text-xs text-gray-500 mb-2 hidden">
-                Scanned: <span id="install-folder-list" class="text-gray-400"></span>
-                &middot; <span id="install-game-count" class="text-amber-400">0</span> games found
-            </div>
-
-            <div class="flex items-center gap-2 flex-wrap">
-                <button onclick="addSteamFolder()" id="install-add-btn"
-                    class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm text-gray-200 transition">
-                    Scan Steam Folder
-                </button>
-                <button onclick="syncInstallToServer()" id="install-sync-btn" style="display:none"
-                    class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm text-gray-200 transition">
-                    Sync to Server
-                </button>
-                <span id="install-status" class="text-xs text-gray-500"></span>
-            </div>
-
-            <div class="text-xs text-gray-700 mt-3">Last: {{ if .LastInstallSync }}{{ .LastInstallSync }}{{ else }}Never{{ end }}</div>
         </div>
 
         <!-- ── Heroic Library Import ─────────────────────────── -->
@@ -95,91 +61,6 @@
             </form>
         </div>
 
-        <!-- ── Playnite Library Sync ─────────────────────────── -->
-        <div class="sync-card">
-            <div class="sync-card-title">Playnite Library Sync</div>
-            <p class="text-xs text-gray-500 mb-3">
-                Sync your local library from Playnite (Windows) to Nisaba — Steam,
-                Epic, Amazon, Xbox, PlayStation, Battle.net and the rest. GOG is not
-                sent from here: the server syncs it once a day by itself. Imports
-                metadata, playtime, and ownership.
-            </p>
-
-            <div class="bg-gray-950 rounded p-3 mb-3 border border-gray-800">
-                <div class="filter-heading mb-1 text-amber-500">Setup Instructions</div>
-                <ol class="text-xs text-gray-400 list-decimal ml-4 space-y-1">
-                    <li>Open <strong>Playnite</strong> on your Windows PC.</li>
-                    <li>Go to <strong>Main Menu > Extensions > Interactive SDK PowerShell</strong>.</li>
-                    <li>Copy and paste the script below into the window and press <strong>Enter</strong>.</li>
-                    <li><em>Optional:</em> Set a <code class="text-gray-300">sync.api_secret</code> in Nisaba Settings to secure this endpoint.</li>
-                </ol>
-            </div>
-
-            <textarea id="playnite-script" readonly class="w-full h-32 bg-gray-900 border border-gray-800 rounded p-2 text-[10px] font-mono text-gray-400 mb-2">
-# Nisaba Playnite Sync Script
-$NisabaUrl = "http://192.168.3.174:8090/api/sync/playnite"
-$ApiSecret = "" # Set this if you configured sync.api_secret in Nisaba settings
-$BatchSize = 50
-
-if ($null -eq $PlayniteApi) { $PlayniteApi = [Playnite.SDK.API]::Instance }
-$allGames = $PlayniteApi.Database.Games
-if ($null -eq $allGames) { Write-Error "Could not retrieve games database."; return }
-
-Write-Host "Total games to sync: $($allGames.Count)"
-
-for ($i = 0; $i -lt $allGames.Count; $i += $BatchSize) {
-    $batch = $allGames | Select-Object -Skip $i -First $BatchSize
-    $payload = @{ games = @() }
-    foreach ($g in $batch) {
-        if ($null -eq $g) { continue }
-        if ($g.Categories -and ($g.Categories | Where-Object { $_.Name -eq "Steam Family Sharing" })) { continue }
-        $source = if ($g.Source) { $g.Source.Name.ToLower() } else { "playnite" }
-        # GOG is synced by the server; sending it from here would fight that sync.
-        if ($source -eq "gog") { continue }
-        $lastPlayed = if ($g.LastActivity) { $g.LastActivity.ToString("yyyy-MM-ddTHH:mm:ssZ") } else { "" }
-        $releaseDate = ""
-        if ($g.ReleaseDate) {
-            $rd = $g.ReleaseDate; $mm = if ($rd.Month) { $rd.Month } else { 1 }; $dd = if ($rd.Day) { $rd.Day } else { 1 }
-            $releaseDate = "{0:D4}-{1:D2}-{2:D2}" -f $rd.Year, $mm, $dd
-        }
-        $platforms = if ($g.Platforms) { $g.Platforms | ForEach-Object { $_.Name.ToLower() } } else { @() }
-        $storeUrl = ""; if ($g.Links -and $g.Links.Count -gt 0) {
-            $storeUrl = ($g.Links | Where-Object { $_.Name -match "Store|Steam|GOG|Epic" } | Select-Object -First 1).Url
-            if (!$storeUrl) { $storeUrl = $g.Links[0].Url }
-        }
-        $desc = ""; if ($g.Description) {
-            $desc = [string]$g.Description; if ($desc.Length -gt 5000) { $desc = $desc.Substring(0, 5000) }
-            $desc = $desc -replace "`r", "" -replace "`n", " "
-        }
-        $payload.games += [PSCustomObject]@{
-            id = [string]$g.Id.ToString(); title = [string]$g.Name; source = [string]$source
-            store_id = [string]$g.GameId; store_url = [string]$storeUrl; play_time_minutes = [int]($g.Playtime / 60)
-            last_played = [string]$lastPlayed; release_date = [string]$releaseDate; description = $desc
-            windows = [bool]($platforms -contains "pc (windows)" -or $platforms -contains "windows")
-            mac = [bool]($platforms -contains "macos" -or $platforms -contains "mac")
-            linux = [bool]($platforms -contains "linux")
-            developer = if ($g.Developers) { [string]($g.Developers | Select-Object -First 1).Name } else { "" }
-            publisher = if ($g.Publishers) { [string]($g.Publishers | Select-Object -First 1).Name } else { "" }
-        }
-    }
-    $json = $payload | ConvertTo-Json -Depth 10 -Compress
-    Write-Host "Batch $($i / $BatchSize + 1): " -NoNewline
-    try {
-        $headers = @{ "Content-Type" = "application/json" }
-        if ($ApiSecret) { $headers.Add("X-Nisaba-Secret", $ApiSecret) }
-        $resp = Invoke-RestMethod -Uri $NisabaUrl -Method Post -Body $json -Headers $headers
-        Write-Host "OK (+ $($resp.added), ~ $($resp.updated))" -ForegroundColor Green
-    } catch {
-        Write-Host "FAILED" -ForegroundColor Red; Write-Error "Error: $_"; break
-    }
-}
-            </textarea>
-
-            <button onclick="copyPlayniteScript()" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm text-gray-200 transition">
-                Copy Script to Clipboard
-            </button>
-        </div>
-
         <!-- ── Status panel (HTMX polling target) ────────────── -->
         {{ template "sync_status_partial.html" .SyncStatus }}
 
@@ -209,113 +90,4 @@ for ($i = 0; $i -lt $allGames.Count; $i += $BatchSize) {
 
     </div>
 </div>
-
-<script>
-(function () {
-    const saved = localStorage.getItem('nisaba-device');
-    if (saved) document.getElementById('install-device-name').value = saved;
-
-    const scannedGames = {};
-    const scannedFolders = [];
-
-    function setStatus(msg) {
-        document.getElementById('install-status').textContent = msg;
-    }
-
-    function updateUI() {
-        const count = Object.keys(scannedGames).length;
-        if (count > 0) {
-            document.getElementById('install-folders').classList.remove('hidden');
-            document.getElementById('install-folder-list').textContent = scannedFolders.join(', ');
-            document.getElementById('install-game-count').textContent = count;
-            document.getElementById('install-sync-btn').style.display = '';
-        }
-    }
-
-    window.addSteamFolder = async function () {
-        if (!window.showDirectoryPicker) {
-            setStatus('File System Access API not supported — use Chrome or Edge.');
-            return;
-        }
-        const btn = document.getElementById('install-add-btn');
-        try {
-            const dir = await window.showDirectoryPicker({ mode: 'read' });
-            btn.disabled = true;
-            setStatus('Scanning ' + dir.name + '…');
-            let found = 0;
-            for await (const entry of dir.values()) {
-                if (entry.kind !== 'file') continue;
-                if (!entry.name.startsWith('appmanifest_') || !entry.name.endsWith('.acf')) continue;
-                const text = await (await entry.getFile()).text();
-                const game = parseAcf(text);
-                if (game && !scannedGames[game.store_id]) {
-                    scannedGames[game.store_id] = game;
-                    found++;
-                }
-            }
-            scannedFolders.push(dir.name);
-            updateUI();
-            setStatus('Found ' + found + ' installed games in ' + dir.name + '.');
-        } catch (err) {
-            if (err.name !== 'AbortError') setStatus('Error: ' + err.message);
-        } finally {
-            btn.disabled = false;
-        }
-    };
-
-    window.syncInstallToServer = async function () {
-        const deviceName = document.getElementById('install-device-name').value.trim();
-        if (!deviceName) { setStatus('Enter a device name first.'); return; }
-        localStorage.setItem('nisaba-device', deviceName);
-
-        const games = Object.values(scannedGames);
-        const ua = navigator.userAgent;
-        const platform = ua.includes('Windows') ? 'windows'
-                       : ua.includes('Mac')     ? 'macos'
-                       :                          'linux';
-
-        setStatus('Syncing ' + games.length + ' games…');
-        document.getElementById('install-sync-btn').disabled = true;
-
-        try {
-            const resp = await fetch('/sync/install', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ device_name: deviceName, platform, games })
-            });
-            if (!resp.ok) { setStatus('Server error: ' + await resp.text()); return; }
-            const result = await resp.json();
-            setStatus('Done — ' + result.installed + ' installed, ' + result.not_found + ' not in library. Refreshing…');
-            setTimeout(() => window.location.reload(), 2000);
-        } catch (err) {
-            setStatus('Error: ' + err.message);
-        } finally {
-            document.getElementById('install-sync-btn').disabled = false;
-        }
-    };
-
-    window.copyPlayniteScript = function() {
-        const area = document.getElementById('playnite-script');
-        area.select();
-        document.execCommand('copy');
-        const btn = event.target;
-        const oldText = btn.textContent;
-        btn.textContent = 'Copied!';
-        setTimeout(() => btn.textContent = oldText, 2000);
-    };
-
-    function parseAcf(text) {
-        const appid = (text.match(/"appid"\s+"(\d+)"/) || [])[1];
-        if (!appid) return null;
-        const stateFlags = parseInt((text.match(/"StateFlags"\s+"(\d+)"/) || [])[1] || '0');
-        if ((stateFlags & 4) === 0) return null;
-        return {
-            store:       'steam',
-            store_id:    appid,
-            install_dir: (text.match(/"installdir"\s+"([^"]+)"/) || [])[1] || '',
-            size_bytes:  parseInt((text.match(/"SizeOnDisk"\s+"(\d+)"/) || [])[1] || '0')
-        };
-    }
-})();
-</script>
 {{ end }}
