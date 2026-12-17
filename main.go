@@ -129,6 +129,8 @@ func main() {
 		r.Post("/library/add", h.CreateGame)
 		r.Post("/library/{id}/user", h.UpdateUserData)
 		r.Post("/library/{id}/rehydrate", h.Rehydrate)
+		r.Post("/library/{id}/collections", h.AddGameCollection)
+		r.Post("/library/{id}/collections/{cid}/remove", h.RemoveGameCollection)
 
 		// Wishlist write operations
 		r.Get("/wishlist/search", h.SearchWishlistAdd)
@@ -147,6 +149,13 @@ func main() {
 		r.Post("/sync/pricing", h.SyncPricingOnly)
 		r.Post("/sync/install", h.SyncInstallState)
 		r.Post("/sync/heroic", h.ImportHeroic)
+		r.Post("/sync/steam-collections", h.ImportSteamCollections)
+
+		// Collections (categorization)
+		r.Get("/collections", h.Collections)
+		r.Post("/collections", h.CreateCollection)
+		r.Post("/collections/{id}/rename", h.RenameCollection)
+		r.Post("/collections/{id}/delete", h.DeleteCollection)
 
 		// Logs
 		r.Get("/logs", h.Logs)
@@ -272,7 +281,7 @@ func migrateSyncLogTypes(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	if strings.Contains(sqlText, "'enrichment'") {
+	if strings.Contains(sqlText, "'enrichment'") && strings.Contains(sqlText, "'collections'") {
 		return nil
 	}
 
@@ -287,7 +296,7 @@ func migrateSyncLogTypes(db *sql.DB) error {
 		`ALTER TABLE sync_log RENAME TO _sync_log_old`,
 		`CREATE TABLE sync_log (
 			id            INTEGER PRIMARY KEY AUTOINCREMENT,
-			type          TEXT NOT NULL CHECK (type IN ('full', 'ownership', 'install', 'pricing', 'wishlist', 'enrichment', 'rehydrate')),
+			type          TEXT NOT NULL CHECK (type IN ('full', 'ownership', 'install', 'pricing', 'wishlist', 'enrichment', 'rehydrate', 'collections')),
 			status        TEXT NOT NULL DEFAULT 'running'
 			                  CHECK (status IN ('running', 'done', 'failed', 'partial')),
 			started_at    TEXT NOT NULL DEFAULT (datetime('now')),

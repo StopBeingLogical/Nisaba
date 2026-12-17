@@ -102,6 +102,28 @@ CREATE TABLE IF NOT EXISTS game_tags (
 
 CREATE INDEX IF NOT EXISTS idx_game_tags_tag ON game_tags(tag);
 
+-- Collections — categorization for the library. Steam collections are
+-- imported read-only from the Steam client; local collections are managed
+-- in Nisaba and can hold games from any storefront.
+CREATE TABLE IF NOT EXISTS collections (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    source      TEXT NOT NULL DEFAULT 'local' CHECK (source IN ('local', 'steam')),
+    external_id TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_collections_source_external
+    ON collections(source, external_id);
+
+CREATE TABLE IF NOT EXISTS game_collections (
+    game_id       TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    PRIMARY KEY (game_id, collection_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_game_collections_collection ON game_collections(collection_id);
+
 -- Store links
 CREATE TABLE IF NOT EXISTS game_stores (
     game_id     TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
@@ -264,7 +286,7 @@ CREATE TABLE IF NOT EXISTS app_config (
 
 CREATE TABLE IF NOT EXISTS sync_log (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    type          TEXT NOT NULL CHECK (type IN ('full', 'ownership', 'install', 'pricing', 'wishlist', 'enrichment', 'rehydrate')),
+    type          TEXT NOT NULL CHECK (type IN ('full', 'ownership', 'install', 'pricing', 'wishlist', 'enrichment', 'rehydrate', 'collections')),
     status        TEXT NOT NULL DEFAULT 'running'
                       CHECK (status IN ('running', 'done', 'failed', 'partial')),
     started_at    TEXT NOT NULL DEFAULT (datetime('now')),

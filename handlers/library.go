@@ -58,6 +58,9 @@ func (h *Handler) Library(w http.ResponseWriter, r *http.Request) {
 	if tags := q["tag"]; len(tags) > 0 {
 		p.Tags = tags
 	}
+	if collections := q["collection"]; len(collections) > 0 {
+		p.Collections = collections
+	}
 
 	page := 1
 	if v := q.Get("page"); v != "" {
@@ -111,6 +114,7 @@ func (h *Handler) Library(w http.ResponseWriter, r *http.Request) {
 	}
 	genres, _ := h.store.TopGenres(15)
 	tags, _ := h.store.AllTags()
+	collections, _ := h.store.ListCollections()
 	deckCounts, _ := h.store.SteamDeckCounts()
 
 	base["TotalGames"] = totalAll
@@ -118,6 +122,7 @@ func (h *Handler) Library(w http.ResponseWriter, r *http.Request) {
 	base["StoreCounts"] = stores
 	base["TopGenres"] = genres
 	base["Tags"] = tags
+	base["Collections"] = collections
 	base["SteamDeckCounts"] = deckCounts
 	base["Games"] = games
 	base["Page"] = "library"
@@ -187,6 +192,7 @@ func (h *Handler) GameDetail(w http.ResponseWriter, r *http.Request) {
 	base["InstallSources"] = installViews
 	base["Contents"] = contents
 	base["DLCs"] = dlcs
+	base["GameCollections"] = h.gameCollectionsData(id)
 
 	h.render(w, "game_detail.html", base)
 }

@@ -9,6 +9,7 @@
 ---
 
 ## Top-Level Changes (Major only)
+- Added library collections: Steam library collections can be exported from the local Steam client (`scripts/export-steam-collections.sh`) and uploaded on the Sync page as read-only categories; local collections can be created, renamed, deleted and assigned to games from any storefront (2026-12-16)
 - Split the Sync page into Full Sync, Ownership Only, Wishlists Only, Enrichment Only and Pricing Only actions sharing the same pipeline steps, with per-card last-run timestamps and action buttons locked while a sync runs (2026-12-16)
 - Wishlist pricing now uses ITAD alone to store an on-sale boolean; GG.deals comparison and reseller scraping are removed, and storefront attribution is no longer shown (2026-12-16)
 - Library tiles owned on multiple stores now show one store badge plus an owned-store count instead of a badge per storefront (2026-12-16)
@@ -48,6 +49,7 @@
 - Added 3 lowest prices display on wishlist detail pages (2026-06-28)
 
 ## db/ Changes
+- Added `collections` and `game_collections` tables (Steam-sourced collections read-only, local collections editable) plus store methods to list/filter/assign them and replace Steam collection membership (2026-12-16)
 - Added additive `wishlist_entries.on_sale` column and dropped GG.deals comparison/reseller price writers; pricing updates no longer store a storefront or append price history (2026-12-16)
 - Added additive `games.is_dlc` column and wired `HasSeparateDLC` to real DLC contents/children so the library "Has DLC" indicator renders (2026-12-16)
 - DLC identification is now library-wide: shared title detection runs on every `InsertGame` path, existing rows are backfilled at startup, and the library has a DLC quick filter (2026-12-16)
@@ -77,6 +79,7 @@
 - Added migration: price_thresholds table with 4 seeded default rows (2026-06-28)
 
 ## handlers/ Changes
+- Added the Collections page (`/collections`), game-detail collection assignment/removal, library sidebar collection filters and the Sync page Steam Collections Import upload handler (2026-12-16)
 - Fixed game detail store links to use the `sql.NullString` value so the `↗` button opens the actual store URL in the same tab instead of `#ZgotmplZ` (2026-12-16)
 - Added `POST /sync/ownership` for the Ownership Only card and per-card last-run timestamps on the Sync page; sync action buttons now disable while any sync job is running (2026-12-16)
 - Removed the mystery packs section (navigation, pages, routes, API, analysis/sync code, templates and GG.deals settings card); existing database tables are left untouched (2026-12-16)
@@ -111,6 +114,7 @@
 - Added 3 lowest prices display to wishlist detail page (2026-06-28)
 
 ## sync/ Changes
+- Added `ImportSteamCollections` and `scripts/export_steam_collections.py` to read Steam client cloud-storage collections and refresh read-only Steam collections in Nisaba; Ownership/Full Sync also auto-imports `steam_collections.json` from the data directory (2026-12-16)
 - ITAD pricing records `on_sale` from the deal's `cut` and no longer stores storefront names or deal URLs; removed `sync/ggdeals.go` pricing sync, `sync/resellers.go`, `sync/allkeyshop.go` and `sync/chromeclient.go` (2026-12-16)
 - Heroic importer now accepts Steam, itch.io and Humble Bundle entries; GOG remains skipped in favour of the daily server sync (2026-12-16)
 - Replaced the dead three-file Heroic importer with a parser for the flat Heroic JSON export; GOG entries are skipped because the daily server sync owns that store (2026-12-16)

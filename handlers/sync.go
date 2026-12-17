@@ -46,7 +46,7 @@ func (h *Handler) SyncPanel(w http.ResponseWriter, r *http.Request) {
 
 	// Last run timestamp per card, keyed by sync_log type.
 	lastRuns := map[string]string{}
-	for _, kind := range []string{"full", "ownership", "wishlist", "enrichment", "pricing"} {
+	for _, kind := range []string{"full", "ownership", "wishlist", "enrichment", "pricing", "collections"} {
 		if last, err := h.store.LatestSyncByType(kind); err == nil && last != nil {
 			lastRuns[kind] = last.StartedAt
 		}
@@ -215,6 +215,25 @@ func (h *Handler) syncOwnershipStep(scope string, setStep func(string)) (storesy
 		}
 	} else if !os.IsNotExist(readErr) {
 		log.Printf("%s: Heroic import skipped: %v", scope, readErr)
+	}
+
+	// Steam collections export placed in the data directory (optional).
+	collectionsPath := filepath.Join(h.dataDir, "steam_collections.json")
+	if data, readErr := os.ReadFile(collectionsPath); readErr == nil {
+		log.Printf("%s: step — Steam collections import (%s)", scope, collectionsPath)
+		setStep("Importing Steam collections…")
+		scResult, importErr := storesync.ImportSteamCollections(h.store, data)
+		if importErr != nil {
+			log.Printf("%s: Steam collections import failed: %v", scope, importErr)
+		} else {
+			log.Printf("%s: Steam collections import done — %d collections, %d games, %d unmatched",
+				scope, scResult.Collections, scResult.Games, scResult.Unmatched)
+			for _, e := range scResult.Errors {
+				log.Printf("%s steam collections: %s", scope, e)
+			}
+		}
+	} else if !os.IsNotExist(readErr) {
+		log.Printf("%s: Steam collections import skipped: %v", scope, readErr)
 	}
 
 	return ownerResult, heroicAdded, nil
@@ -682,6 +701,64 @@ func (h *Handler) rawgClient() *storesync.RAWGClient {
 		}
 	}
 	return h.rawg
+}
+
+// ImportSteamCollections accepts an uploaded export from
+// scripts/export_steam_collections.py and replaces the read-only Steam
+// collections in Nisaba.
+func (h *Handler) ImportSteamCollections(w http.ResponseWriter, r *http.Request) {
+	fail := func(msg string) {
+		h.renderPartial(w, "sync_status_partial.html", syncStatusData{Running: false, LastMessage: msg})
+	}
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		fail("Steam collections import failed: " + err.Error())
+		return
+	}
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		fail("Steam collections import failed: " + err.Error())
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 16<<20))
+	if err != nil {
+		fail("Steam collections import failed: " + err.Error())
+		return
+	}
+
+	logID, _ := h.store.StartSync("collections")
+	result, err := storesync.ImportSteamCollections(h.store, data)
+	if err != nil {
+		if logID > 0 {
+			_ = h.store.FinishSync(logID, "failed", 0, 0, err.Error())
+		}
+		log.Printf("steam collections import failed: %v", err)
+		fail("Steam collections import failed: " + err.Error())
+		return
+	}
+	status := "done"
+	errMsg := ""
+	if len(result.Errors) > 0 {
+		status = "partial"
+		errMsg = fmt.Sprintf("%d errors encountered", len(result.Errors))
+		_ = h.store.AppendSyncErrors("collections", time.Now().Format(time.RFC3339), result.Errors)
+	}
+	if logID > 0 {
+		_ = h.store.FinishSync(logID, status, 0, result.Games, errMsg)
+	}
+	msg := fmt.Sprintf("Steam collections imported — %d collections, %d games linked", result.Collections, result.Games)
+	if result.Unmatched > 0 {
+		msg += fmt.Sprintf(", %d unmatched apps", result.Unmatched)
+	}
+	if len(result.Errors) > 0 {
+		msg += fmt.Sprintf(" (%d errors)", len(result.Errors))
+	}
+	log.Printf("steam collections import: %s", msg)
+	h.renderPartial(w, "sync_status_partial.html", syncStatusData{
+		Running:     false,
+		LastMessage: msg,
+		Errors:      result.Errors,
+	})
 }
 
 // ImportHeroic accepts an uploaded Heroic library JSON export and imports

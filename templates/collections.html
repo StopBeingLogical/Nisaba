@@ -1,0 +1,74 @@
+{{ template "base.html" . }}
+
+{{ define "title" }}Collections — NISABA{{ end }}
+
+{{ define "content" }}
+<div class="flex flex-col h-full overflow-y-auto">
+    <div class="px-6 py-4 border-b border-gray-800 bg-gray-900 sticky top-0 z-10">
+        <h1 class="text-lg font-semibold">Collections</h1>
+    </div>
+
+    <div class="p-6 flex flex-col gap-6 max-w-2xl">
+
+        <!-- Steam collections (read-only) -->
+        <div class="sync-card">
+            <div class="sync-card-title">Steam Collections</div>
+            <p class="text-xs text-gray-500 mb-3">
+                Imported from the Steam client and read-only here. Manage them in Steam,
+                then export and upload again on the Sync page to refresh.
+            </p>
+            {{ if .SteamCollections }}
+            <div class="flex flex-col gap-1.5">
+                {{ range .SteamCollections }}
+                <div class="flex items-center gap-3 text-sm py-1.5 border-b border-gray-800 last:border-0">
+                    <span class="flex-1 truncate">{{ .Name }}</span>
+                    <span class="text-xs text-gray-500 shrink-0">{{ .GameCount }} games</span>
+                    <span class="text-[10px] uppercase tracking-wide text-gray-600 shrink-0">Steam · read-only</span>
+                </div>
+                {{ end }}
+            </div>
+            {{ else }}
+            <p class="text-xs text-gray-500">No Steam collections imported yet.</p>
+            {{ end }}
+        </div>
+
+        <!-- Local collections -->
+        <div class="sync-card">
+            <div class="sync-card-title">Local Collections</div>
+            <p class="text-xs text-gray-500 mb-3">
+                Managed in Nisaba for games from any storefront. Assign games from a game's page.
+            </p>
+            {{ if .LocalCollections }}
+            <div class="flex flex-col gap-2">
+                {{ range .LocalCollections }}
+                <div class="flex items-center gap-2 py-1.5 border-b border-gray-800 last:border-0">
+                    <form method="post" action="/collections/{{ .ID }}/rename" class="flex items-center gap-2 flex-1 min-w-0">
+                        <input type="text" name="name" value="{{ .Name }}"
+                            class="flex-1 min-w-0 bg-gray-800 border border-gray-700 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-amber-500" />
+                        <button type="submit"
+                            class="px-2.5 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-xs shrink-0">Rename</button>
+                    </form>
+                    <span class="text-xs text-gray-500 shrink-0">{{ .GameCount }} games</span>
+                    <form method="post" action="/collections/{{ .ID }}/delete">
+                        <button type="submit"
+                            class="px-2.5 py-1.5 bg-gray-800 hover:bg-red-900/50 text-gray-400 hover:text-red-300 rounded-lg text-xs shrink-0">Delete</button>
+                    </form>
+                </div>
+                {{ end }}
+            </div>
+            {{ else }}
+            <p class="text-xs text-gray-500 mb-3">No local collections yet.</p>
+            {{ end }}
+
+            <form method="post" action="/collections" class="flex gap-2 mt-4">
+                <input type="text" name="name" placeholder="New collection name…" required
+                    class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-500" />
+                <button type="submit"
+                    class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition shrink-0">
+                    Create
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{{ end }}

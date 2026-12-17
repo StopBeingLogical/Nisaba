@@ -178,6 +178,23 @@
             </div>
             {{ end }}
 
+            <!-- Collections -->
+            {{ if .Collections }}
+            <div>
+                <div class="filter-heading">Collections</div>
+                {{ range .Collections }}
+                <label class="filter-row" title="{{ if eq .Source "steam" }}Steam collection (managed in Steam){{ else }}Local collection{{ end }}">
+                    <input type="checkbox" name="collection" value="{{ .ID }}"
+                        class="filter-input"
+                        hx-get="/library" hx-trigger="change" hx-target="#game-grid"
+                        hx-include=".filter-input" />
+                    <span class="truncate">{{ .Name }}</span>
+                    <span class="ml-auto text-gray-500 text-xs">{{ .GameCount }}</span>
+                </label>
+                {{ end }}
+            </div>
+            {{ end }}
+
             <!-- Genres -->
             {{ if .TopGenres }}
             <div>

@@ -66,6 +66,7 @@ type matchApplyState struct {
 var pageTemplates = []string{
 	"dashboard.html",
 	"library.html",
+	"collections.html",
 	"game_detail.html",
 	"game_add.html",
 	"wishlist.html",
@@ -115,6 +116,7 @@ func New(store *db.Store, tmplFS fs.FS, funcMap template.FuncMap, dataDir string
 			"settings_thresholds_partial.html",
 			"match_row_partial.html",
 			"match_search_results_partial.html",
+			"game_collections_partial.html",
 		),
 	)
 
@@ -161,6 +163,7 @@ var partials = []string{
 	"review_results_partial.html",
 	"settings_thresholds_partial.html",
 	"match_row_partial.html",
+	"game_collections_partial.html",
 }
 
 // cleanupWishlistLinks runs the full wishlist cleanup pipeline after a sync:

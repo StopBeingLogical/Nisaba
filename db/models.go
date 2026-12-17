@@ -109,6 +109,18 @@ func (g GameDetail) Artwork() Artwork  { return ParseArtwork(g.ArtworkRaw) }
 func (g GameDetail) Genres() []string  { return splitCSV(g.GenresRaw) }
 func (g GameDetail) Tags() []string    { return splitCSV(g.TagsRaw) }
 
+// ── Collections ──────────────────────────────────────────────────────────────
+
+type CollectionRow struct {
+	ID         string
+	Name       string
+	Source     string
+	ExternalID sql.NullString
+	GameCount  int
+}
+
+func (c CollectionRow) IsSteam() bool { return c.Source == "steam" }
+
 // ── Game store link ──────────────────────────────────────────────────────────
 
 type GameStore struct {

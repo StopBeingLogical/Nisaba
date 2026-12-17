@@ -1,0 +1,53 @@
+{{ define "game_collections_partial.html" }}
+<div id="game-collections">
+    {{ if .Collections }}
+    <div class="flex flex-wrap gap-1.5">
+        {{ range .Collections }}
+        {{ if eq .Source "steam" }}
+        <span class="inline-flex items-center gap-1 text-xs bg-gray-700/60 text-gray-300 px-2 py-0.5 rounded-full"
+              title="Steam collection — managed in the Steam client, read-only here">
+            {{ .Name }}
+            <span class="text-[9px] uppercase tracking-wide text-gray-500">Steam</span>
+        </span>
+        {{ else }}
+        <span class="inline-flex items-center gap-1 text-xs bg-gray-700 text-amber-300 px-2 py-0.5 rounded-full">
+            {{ .Name }}
+            <button type="button"
+                hx-post="/library/{{ $.GameID }}/collections/{{ .ID }}/remove"
+                hx-target="#game-collections"
+                hx-swap="outerHTML"
+                class="text-gray-400 hover:text-red-400 leading-none"
+                title="Remove from collection">×</button>
+        </span>
+        {{ end }}
+        {{ end }}
+    </div>
+    {{ else }}
+    <p class="text-xs text-gray-500">Not in any collections</p>
+    {{ end }}
+
+    {{ if .Message }}
+    <p class="text-xs text-amber-400 mt-2">{{ .Message }}</p>
+    {{ end }}
+
+    <form hx-post="/library/{{ .GameID }}/collections"
+          hx-target="#game-collections"
+          hx-swap="outerHTML"
+          class="flex flex-col gap-2 mt-3">
+        {{ if .Available }}
+        <select name="collection_id" class="filter-select">
+            <option value="">Add to local collection…</option>
+            {{ range .Available }}
+            <option value="{{ .ID }}">{{ .Name }}</option>
+            {{ end }}
+        </select>
+        {{ end }}
+        <div class="flex gap-2">
+            <input type="text" name="new_name" placeholder="New local collection…"
+                class="flex-1 min-w-0 bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-amber-500" />
+            <button type="submit"
+                class="px-2.5 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-xs shrink-0">Add</button>
+        </div>
+    </form>
+</div>
+{{ end }}

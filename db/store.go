@@ -29,6 +29,7 @@ type ListGamesParams struct {
 	Search     *string
 	Genres     []string // AND filter
 	Tags       []string // AND filter
+	Collections []string // AND filter
 	Installed  bool
 	Favorites  bool
 	DLC        bool
@@ -87,6 +88,11 @@ func (s *Store) ListGames(p ListGamesParams) ([]GameListRow, error) {
 		alias := fmt.Sprintf("_t%d", i)
 		joins += fmt.Sprintf(" JOIN game_tags %s ON %s.game_id = g.id AND %s.tag = ?", alias, alias, alias)
 		joinArgs = append(joinArgs, tag)
+	}
+	for i, collectionID := range p.Collections {
+		alias := fmt.Sprintf("_c%d", i)
+		joins += fmt.Sprintf(" JOIN game_collections %s ON %s.game_id = g.id AND %s.collection_id = ?", alias, alias, alias)
+		joinArgs = append(joinArgs, collectionID)
 	}
 
 	orderBy := "g.sort_title ASC"
@@ -379,6 +385,11 @@ func (s *Store) CountMatchingGames(p ListGamesParams) (int, error) {
 		joins += fmt.Sprintf(" JOIN game_tags %s ON %s.game_id = g.id AND %s.tag = ?", alias, alias, alias)
 		joinArgs = append(joinArgs, tag)
 	}
+	for i, collectionID := range p.Collections {
+		alias := fmt.Sprintf("_c%d", i)
+		joins += fmt.Sprintf(" JOIN game_collections %s ON %s.game_id = g.id AND %s.collection_id = ?", alias, alias, alias)
+		joinArgs = append(joinArgs, collectionID)
+	}
 
 	q := fmt.Sprintf("SELECT COUNT(*) FROM games g %s WHERE %s", joins, strings.Join(where, " AND "))
 	args := append(joinArgs, whereArgs...)
@@ -603,6 +614,208 @@ INSERT INTO game_stores (game_id, store, store_id, store_url, owned)
 VALUES (?, 'steam', ?, 'https://store.steampowered.com/app/' || ?, 0)
 ON CONFLICT (game_id, store) DO NOTHING`, gameID, steamAppID, steamAppID)
 	return err
+}
+
+// ── Collections ───────────────────────────────────────────────────────────────
+
+func (s *Store) ListCollections() ([]CollectionRow, error) {
+	rows, err := s.db.Query(`
+SELECT c.id, c.name, c.source, c.external_id,
+       (SELECT COUNT(*) FROM game_collections gc
+        JOIN games g ON g.id = gc.game_id
+        WHERE gc.collection_id = c.id AND g.is_hidden = 0 AND g.parent_id IS NULL) AS game_count
+FROM collections c
+ORDER BY CASE c.source WHEN 'steam' THEN 0 ELSE 1 END, lower(c.name) ASC, c.name ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []CollectionRow
+	for rows.Next() {
+		var c CollectionRow
+		if err := rows.Scan(&c.ID, &c.Name, &c.Source, &c.ExternalID, &c.GameCount); err != nil {
+			return nil, err
+		}
+		result = append(result, c)
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) GetCollection(id string) (*CollectionRow, error) {
+	var c CollectionRow
+	err := s.db.QueryRow(`SELECT id, name, source, external_id FROM collections WHERE id = ?`, id).
+		Scan(&c.ID, &c.Name, &c.Source, &c.ExternalID)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+func (s *Store) GameCollections(gameID string) ([]CollectionRow, error) {
+	rows, err := s.db.Query(`
+SELECT c.id, c.name, c.source, c.external_id
+FROM game_collections gc
+JOIN collections c ON c.id = gc.collection_id
+WHERE gc.game_id = ?
+ORDER BY CASE c.source WHEN 'steam' THEN 0 ELSE 1 END, lower(c.name) ASC, c.name ASC`, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []CollectionRow
+	for rows.Next() {
+		var c CollectionRow
+		if err := rows.Scan(&c.ID, &c.Name, &c.Source, &c.ExternalID); err != nil {
+			return nil, err
+		}
+		result = append(result, c)
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) FindLocalCollectionByName(name string) (string, error) {
+	var id string
+	err := s.db.QueryRow(
+		`SELECT id FROM collections WHERE source = 'local' AND lower(name) = lower(?) LIMIT 1`,
+		strings.TrimSpace(name),
+	).Scan(&id)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return id, err
+}
+
+func (s *Store) InsertLocalCollection(id, name string) error {
+	_, err := s.db.Exec(
+		`INSERT INTO collections (id, name, source) VALUES (?, ?, 'local')`,
+		id, strings.TrimSpace(name),
+	)
+	return err
+}
+
+func (s *Store) RenameLocalCollection(id, name string) (bool, error) {
+	res, err := s.db.Exec(
+		`UPDATE collections SET name = ? WHERE id = ? AND source = 'local'`,
+		strings.TrimSpace(name), id,
+	)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+func (s *Store) DeleteLocalCollection(id string) (bool, error) {
+	res, err := s.db.Exec(
+		`DELETE FROM collections WHERE id = ? AND source = 'local'`, id,
+	)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+func (s *Store) AddGameToCollection(gameID, collectionID string) error {
+	_, err := s.db.Exec(
+		`INSERT OR IGNORE INTO game_collections (game_id, collection_id) VALUES (?, ?)`,
+		gameID, collectionID,
+	)
+	return err
+}
+
+func (s *Store) RemoveGameFromCollection(gameID, collectionID string) error {
+	_, err := s.db.Exec(`
+DELETE FROM game_collections
+WHERE game_id = ? AND collection_id = ?
+  AND EXISTS (SELECT 1 FROM collections WHERE id = ? AND source = 'local')`,
+		gameID, collectionID, collectionID,
+	)
+	return err
+}
+
+func (s *Store) UpsertSteamCollection(id, externalID, name string) error {
+	_, err := s.db.Exec(`
+INSERT INTO collections (id, name, source, external_id)
+VALUES (?, ?, 'steam', ?)
+ON CONFLICT(id) DO UPDATE SET
+    name        = excluded.name,
+    source      = 'steam',
+    external_id = excluded.external_id`,
+		id, strings.TrimSpace(name), externalID,
+	)
+	return err
+}
+
+func (s *Store) SetCollectionGames(collectionID string, gameIDs []string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM game_collections WHERE collection_id = ?`, collectionID); err != nil {
+		return err
+	}
+	for _, gameID := range gameIDs {
+		if _, err := tx.Exec(
+			`INSERT OR IGNORE INTO game_collections (game_id, collection_id) VALUES (?, ?)`,
+			gameID, collectionID,
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) PruneSteamCollections(keepIDs []string) error {
+	if len(keepIDs) == 0 {
+		_, err := s.db.Exec(`DELETE FROM collections WHERE source = 'steam'`)
+		return err
+	}
+	placeholders := make([]string, len(keepIDs))
+	args := make([]any, 0, len(keepIDs))
+	for i, id := range keepIDs {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+	_, err := s.db.Exec(
+		`DELETE FROM collections WHERE source = 'steam' AND id NOT IN (`+strings.Join(placeholders, ",")+`)`,
+		args...,
+	)
+	return err
+}
+
+func (s *Store) SteamGameIDsByAppID(appIDs []string) (map[string]string, error) {
+	result := make(map[string]string)
+	if len(appIDs) == 0 {
+		return result, nil
+	}
+	placeholders := make([]string, len(appIDs))
+	args := make([]any, 0, len(appIDs))
+	for i, id := range appIDs {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+	rows, err := s.db.Query(
+		`SELECT store_id, game_id FROM game_stores
+		 WHERE store = 'steam' AND owned = 1 AND store_id IN (`+strings.Join(placeholders, ",")+`)`,
+		args...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var storeID, gameID string
+		if err := rows.Scan(&storeID, &gameID); err != nil {
+			return nil, err
+		}
+		result[storeID] = gameID
+	}
+	return result, rows.Err()
 }
 
 func (s *Store) AllTags() ([]string, error) {
