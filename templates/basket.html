@@ -1,0 +1,376 @@
+{{ template "base.html" . }}
+
+{{ define "title" }}Basket — NISABA{{ end }}
+
+{{ define "content" }}
+<div class="flex flex-col h-full overflow-y-auto">
+    <div class="px-6 py-4 border-b border-gray-800 bg-gray-900 sticky top-0 z-10 flex items-center gap-3">
+        <h1 class="text-lg font-semibold">Selection Basket</h1>
+        <span class="text-xs text-gray-500">A small decision surface on top of the catalog</span>
+    </div>
+
+    <div class="p-6 flex flex-col gap-5 max-w-5xl">
+
+        {{ if .Notice }}
+        <div class="sync-card border-amber-700/60 text-sm text-amber-200">{{ .Notice }}</div>
+        {{ end }}
+        {{ if .Error }}
+        <div class="sync-card border-red-800 text-sm text-red-300">{{ .Error }}</div>
+        {{ end }}
+
+        <!-- Views -->
+        <div class="flex flex-wrap gap-2">
+            {{ range .BasketViewTabs }}
+            <a href="{{ .URL }}"
+               class="px-3 py-1.5 rounded-lg text-xs border transition-colors {{ if .Active }}bg-amber-500 text-gray-950 border-amber-500 font-semibold{{ else }}bg-gray-800 text-gray-300 border-gray-700 hover:border-amber-500/60{{ end }}">
+                {{ .Label }}
+                <span class="ml-1 opacity-70">{{ .Count }}</span>
+            </a>
+            {{ end }}
+        </div>
+
+        <!-- Filters -->
+        <form method="get" action="/basket" class="sync-card flex flex-wrap items-end gap-3">
+            <input type="hidden" name="view" value="{{ .BasketFilters.View }}" />
+            <div>
+                <label class="filter-heading">Mode</label>
+                <select name="mode" class="filter-select">
+                    <option value="personal" {{ if eq .BasketFilters.Mode "personal" }}selected{{ end }}>Personal play</option>
+                    <option value="content" {{ if eq .BasketFilters.Mode "content" }}selected{{ end }}>Content mode</option>
+                </select>
+            </div>
+            <div>
+                <label class="filter-heading">Minutes</label>
+                <input type="number" name="minutes" min="1" placeholder="any"
+                    value="{{ if gt .BasketFilters.Minutes 0 }}{{ .BasketFilters.Minutes }}{{ end }}"
+                    class="filter-select w-24" />
+            </div>
+            <div>
+                <label class="filter-heading">Energy / mental</label>
+                <select name="energy" class="filter-select">
+                    <option value="">any</option>
+                    <option value="low" {{ if eq .BasketFilters.Energy "low" }}selected{{ end }}>low</option>
+                    <option value="moderate" {{ if eq .BasketFilters.Energy "moderate" }}selected{{ end }}>moderate</option>
+                    <option value="high" {{ if eq .BasketFilters.Energy "high" }}selected{{ end }}>high</option>
+                </select>
+            </div>
+            <div>
+                <label class="filter-heading">Device</label>
+                <select name="device" class="filter-select">
+                    <option value="">any</option>
+                    <option value="pc" {{ if eq .BasketFilters.Device "pc" }}selected{{ end }}>PC (Windows)</option>
+                    <option value="mac" {{ if eq .BasketFilters.Device "mac" }}selected{{ end }}>Mac</option>
+                    <option value="linux" {{ if eq .BasketFilters.Device "linux" }}selected{{ end }}>Linux</option>
+                    <option value="deck" {{ if eq .BasketFilters.Device "deck" }}selected{{ end }}>Steam Deck (Praxis) verified/playable</option>
+                </select>
+            </div>
+            <div>
+                <label class="filter-heading">Recording intent</label>
+                <select name="recording_intent" class="filter-select">
+                    <option value="">any</option>
+                    <option value="none" {{ if eq .BasketFilters.RecordingIntent "none" }}selected{{ end }}>none</option>
+                    <option value="first_impressions" {{ if eq .BasketFilters.RecordingIntent "first_impressions" }}selected{{ end }}>first impressions</option>
+                    <option value="full_playthrough" {{ if eq .BasketFilters.RecordingIntent "full_playthrough" }}selected{{ end }}>full playthrough</option>
+                    <option value="retrospective" {{ if eq .BasketFilters.RecordingIntent "retrospective" }}selected{{ end }}>retrospective</option>
+                </select>
+            </div>
+            <div>
+                <label class="filter-heading">Basket status</label>
+                <select name="status" class="filter-select">
+                    <option value="">any</option>
+                    <option value="queued" {{ if eq .BasketFilters.Status "queued" }}selected{{ end }}>queued</option>
+                    <option value="playing" {{ if eq .BasketFilters.Status "playing" }}selected{{ end }}>playing</option>
+                    <option value="finished" {{ if eq .BasketFilters.Status "finished" }}selected{{ end }}>finished</option>
+                    <option value="dropped" {{ if eq .BasketFilters.Status "dropped" }}selected{{ end }}>dropped</option>
+                    <option value="deferred" {{ if eq .BasketFilters.Status "deferred" }}selected{{ end }}>deferred</option>
+                </select>
+            </div>
+            <div class="flex items-center gap-2 ml-auto">
+                <button type="submit" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">Apply</button>
+                <a href="{{ .BasketResetURL }}" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-400 rounded-lg text-xs">Reset</a>
+            </div>
+        </form>
+
+        <!-- Result header -->
+        <div class="flex items-center justify-between text-sm">
+            <div class="text-gray-400">
+                Showing {{ .BasketShown }} of {{ .BasketTotalMatching }} matching {{ if eq .BasketTotalMatching 1 }}game{{ else }}games{{ end }}
+                {{ if eq .BasketFilters.Mode "content" }}· content mode favors finite verified time and researched low coverage{{ end }}
+            </div>
+            {{ if and (not .BasketFilters.ShowAll) (gt .BasketTotalMatching .BasketShown) }}
+            <a href="{{ .BasketShowAllURL }}" class="text-amber-400 hover:text-amber-300 text-xs">Show all {{ .BasketTotalMatching }} →</a>
+            {{ end }}
+        </div>
+
+        {{ if not .BasketCards }}
+        <div class="sync-card text-sm text-gray-400">
+            No games match these filters yet. Try Reset, or import the screening CSVs below to seed candidates, and add metadata to a game from its detail page.
+        </div>
+        {{ end }}
+
+        <!-- Cards -->
+        {{ range .BasketCards }}
+        <div class="sync-card">
+            <div class="flex gap-4">
+                <div class="shrink-0 w-20 rounded-lg overflow-hidden ring-1 ring-white/10">
+                    {{ if .Artwork.Square.URL }}
+                    <img src="{{ .Artwork.Square.URL | proxyURL }}" alt="{{ .Title }}" class="w-full aspect-square object-cover" />
+                    {{ else }}
+                    <div class="w-full aspect-square bg-gray-800 flex items-center justify-center text-gray-600 text-[10px] text-center p-1">{{ .Title }}</div>
+                    {{ end }}
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-start flex-wrap gap-2">
+                        <a href="/library/{{ .ID }}" class="text-base font-semibold hover:text-amber-400">{{ .Title }}</a>
+                        {{ if .InShort }}<span class="text-[10px] uppercase tracking-wide bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded">Short</span>{{ end }}
+                        {{ if .InPickup }}<span class="text-[10px] uppercase tracking-wide bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded">Pick-up</span>{{ end }}
+                        {{ if .InYouTube }}<span class="text-[10px] uppercase tracking-wide bg-fuchsia-500/20 text-fuchsia-300 px-1.5 py-0.5 rounded">Video lead</span>{{ end }}
+                        {{ if .InBasket }}
+                        <span class="text-[10px] uppercase tracking-wide bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">{{ .PriorityLabel }} priority · {{ .StatusLabel }}</span>
+                        {{ else }}
+                        <span class="text-[10px] uppercase tracking-wide bg-gray-800 text-gray-500 px-1.5 py-0.5 rounded">Not in basket</span>
+                        {{ end }}
+                    </div>
+                    <div class="text-xs text-gray-500 mt-0.5">
+                        {{ if .Developer }}{{ .Developer }}{{ end }}
+                        {{ if .ReleaseYear }}{{ if .Developer }} · {{ end }}{{ .ReleaseYear }}{{ end }}
+                        {{ if .Stores }} · {{ range $i, $s := .Stores }}{{ if $i }}, {{ end }}{{ storeShortLabel $s }}{{ end }}{{ end }}
+                    </div>
+                    {{ if .ShortDescription }}
+                    <p class="text-sm text-gray-300 mt-2">{{ .ShortDescription }}</p>
+                    {{ else if .Description }}
+                    <p class="text-sm text-gray-300 mt-2">{{ .Description }}</p>
+                    {{ end }}
+                    {{ if .WhySuggested }}
+                    <div class="text-xs text-amber-400/90 mt-2"><span class="text-gray-500">Why suggested:</span> {{ .WhySuggested }}</div>
+                    {{ end }}
+                </div>
+            </div>
+
+            <!-- Decision metadata -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4 text-xs">
+                <div>
+                    <div class="filter-heading">Time to beat</div>
+                    {{ if .HasTime }}
+                    <div class="text-gray-200">{{ .TimeDisplay }}</div>
+                    <div class="text-gray-500">{{ .TimeSourceLabel }}{{ if .TimeIsProvisional }} · provisional{{ end }}</div>
+                    {{ else }}
+                    <div class="text-gray-500">unknown</div>
+                    {{ end }}
+                    {{ if .PublishedTimeLabel }}
+                    <div class="text-gray-500 mt-0.5">Published: {{ .PublishedTimeLabel }}</div>
+                    {{ end }}
+                    {{ if .TimeSourceURL }}<a href="{{ .TimeSourceURL }}" class="text-amber-400 hover:text-amber-300">time source ↗</a>{{ end }}
+                </div>
+                <div>
+                    <div class="filter-heading">Session</div>
+                    <div class="text-gray-200">{{ .SessionDisplay }}</div>
+                    {{ if .SessionType }}<div class="text-gray-500 mt-0.5">{{ .SessionType }}</div>{{ end }}
+                </div>
+                <div>
+                    <div class="filter-heading">Mental demand</div>
+                    <div class="text-gray-200 capitalize">{{ .MentalDemand }}</div>
+                    {{ if .ResumeFriction }}<div class="text-gray-500 mt-0.5">resume: {{ .ResumeFriction }}</div>{{ end }}
+                </div>
+                <div>
+                    <div class="filter-heading">Content potential</div>
+                    <div class="text-gray-200 capitalize">{{ .ContentPotential }}</div>
+                    {{ if .InBasket }}<div class="text-gray-500 mt-0.5">recording: {{ .RecordingIntentLabel }} · {{ .RecordingStatusLabel }}</div>{{ end }}
+                </div>
+            </div>
+
+            {{ if .HasHLTB }}
+            <div class="mt-3 text-xs text-gray-400 flex flex-wrap gap-x-4 gap-y-1 items-center border-t border-gray-800 pt-2">
+                <span class="text-gray-500">HLTB:</span>
+                {{ if .MainStoryLabel }}<span>main {{ .MainStoryLabel }}{{ if gt .MainStoryPolled 0 }} ({{ .MainStoryPolled }} polls){{ end }}</span>{{ end }}
+                {{ if .MainPlusLabel }}<span>main+sides {{ .MainPlusLabel }}{{ if gt .MainPlusSidesPolled 0 }} ({{ .MainPlusSidesPolled }}){{ end }}</span>{{ end }}
+                {{ if .CompletionistLabel }}<span>completionist {{ .CompletionistLabel }}{{ if gt .CompletionistPolled 0 }} ({{ .CompletionistPolled }}){{ end }}</span>{{ end }}
+                {{ if .HLTBMatchConfidence }}<span>match {{ .HLTBMatchConfidence }}{{ if .HLTBMatchMethod }} · {{ .HLTBMatchMethod }}{{ end }}</span>{{ end }}
+                {{ if .HLTBSourceDate }}<span>snapshot {{ .HLTBSourceDate }}</span>{{ end }}
+                {{ if .HLTBSourceURL }}<a href="{{ .HLTBSourceURL }}" class="text-amber-400 hover:text-amber-300">entry ↗</a>{{ end }}
+            </div>
+            {{ end }}
+
+            {{ if or .ShortRationale .PickupRationale .YouTubeRationale }}
+            <div class="mt-2 text-xs text-gray-500 flex flex-col gap-0.5">
+                {{ if .ShortRationale }}<div><span class="text-gray-600">Short screening:</span> {{ .ShortRationale }}</div>{{ end }}
+                {{ if .PickupRationale }}<div><span class="text-gray-600">Pick-up screening:</span> {{ .PickupRationale }}</div>{{ end }}
+                {{ if .YouTubeRationale }}<div><span class="text-gray-600">Video screening:</span> {{ .YouTubeRationale }}</div>{{ end }}
+            </div>
+            {{ end }}
+
+            {{ if .InBasket }}
+            <details class="mt-3">
+                <summary class="cursor-pointer text-xs text-amber-400 hover:text-amber-300">Edit basket item</summary>
+                <form method="post" action="/basket/{{ .ID }}/save" class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                    <input type="hidden" name="next" value="{{ $.BasketNext }}" />
+                    <div>
+                        <label class="filter-heading">Priority</label>
+                        <select name="priority" class="filter-select w-full">
+                            <option value="0" {{ if eq .Priority 0 }}selected{{ end }}>Unranked</option>
+                            <option value="1" {{ if eq .Priority 1 }}selected{{ end }}>Low</option>
+                            <option value="2" {{ if eq .Priority 2 }}selected{{ end }}>Medium</option>
+                            <option value="3" {{ if eq .Priority 3 }}selected{{ end }}>High</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-heading">Status</label>
+                        <select name="status" class="filter-select w-full">
+                            <option value="queued" {{ if eq .Status "queued" }}selected{{ end }}>Queued</option>
+                            <option value="playing" {{ if eq .Status "playing" }}selected{{ end }}>Playing</option>
+                            <option value="finished" {{ if eq .Status "finished" }}selected{{ end }}>Finished</option>
+                            <option value="dropped" {{ if eq .Status "dropped" }}selected{{ end }}>Dropped</option>
+                            <option value="deferred" {{ if eq .Status "deferred" }}selected{{ end }}>Deferred</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-heading">Mental demand</label>
+                        <select name="mental_demand" class="filter-select w-full">
+                            <option value="unknown" {{ if eq .MentalDemand "unknown" }}selected{{ end }}>unknown</option>
+                            <option value="low" {{ if eq .MentalDemand "low" }}selected{{ end }}>low</option>
+                            <option value="moderate" {{ if eq .MentalDemand "moderate" }}selected{{ end }}>moderate</option>
+                            <option value="high" {{ if eq .MentalDemand "high" }}selected{{ end }}>high</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-heading">Content potential</label>
+                        <select name="content_potential" class="filter-select w-full">
+                            <option value="unknown" {{ if eq .ContentPotential "unknown" }}selected{{ end }}>unknown</option>
+                            <option value="low" {{ if eq .ContentPotential "low" }}selected{{ end }}>low</option>
+                            <option value="medium" {{ if eq .ContentPotential "medium" }}selected{{ end }}>medium</option>
+                            <option value="high" {{ if eq .ContentPotential "high" }}selected{{ end }}>high</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-heading">Session min (minutes)</label>
+                        <input type="number" name="session_minutes_min" min="0" value="{{ if gt .SessionMinutesMin 0 }}{{ .SessionMinutesMin }}{{ end }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div>
+                        <label class="filter-heading">Session max (minutes)</label>
+                        <input type="number" name="session_minutes_max" min="0" value="{{ if gt .SessionMinutesMax 0 }}{{ .SessionMinutesMax }}{{ end }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div>
+                        <label class="filter-heading">Recording intent</label>
+                        <select name="recording_intent" class="filter-select w-full">
+                            <option value="none" {{ if eq .RecordingIntent "none" }}selected{{ end }}>none</option>
+                            <option value="first_impressions" {{ if eq .RecordingIntent "first_impressions" }}selected{{ end }}>first impressions</option>
+                            <option value="full_playthrough" {{ if eq .RecordingIntent "full_playthrough" }}selected{{ end }}>full playthrough</option>
+                            <option value="retrospective" {{ if eq .RecordingIntent "retrospective" }}selected{{ end }}>retrospective</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-heading">Recording status</label>
+                        <select name="recording_status" class="filter-select w-full">
+                            <option value="unrecorded" {{ if eq .RecordingStatus "unrecorded" }}selected{{ end }}>unrecorded</option>
+                            <option value="recorded" {{ if eq .RecordingStatus "recorded" }}selected{{ end }}>recorded</option>
+                            <option value="editing" {{ if eq .RecordingStatus "editing" }}selected{{ end }}>editing</option>
+                            <option value="published" {{ if eq .RecordingStatus "published" }}selected{{ end }}>published</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-heading">Play structure</label>
+                        <input type="text" name="play_structure" value="{{ .PlayStructure }}" placeholder="linear, episodic, run-based…" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div>
+                        <label class="filter-heading">Mechanical demand</label>
+                        <input type="text" name="mechanical_demand" value="{{ .MechanicalDemand }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div>
+                        <label class="filter-heading">Narrative investment</label>
+                        <input type="text" name="narrative_investment" value="{{ .NarrativeInvestment }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div>
+                        <label class="filter-heading">Learning curve</label>
+                        <input type="text" name="learning_curve" value="{{ .LearningCurve }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div>
+                        <label class="filter-heading">Resume friction</label>
+                        <input type="text" name="resume_friction" value="{{ .ResumeFriction }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div>
+                        <label class="filter-heading">Mood</label>
+                        <input type="text" name="mood" value="{{ .Mood }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div>
+                        <label class="filter-heading">Input preference</label>
+                        <input type="text" name="input_preference" value="{{ .InputPreference }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div>
+                        <label class="filter-heading">Content angle</label>
+                        <input type="text" name="content_angle" value="{{ .ContentAngle }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="filter-heading">Why (personal note)</label>
+                        <input type="text" name="why" value="{{ .Why }}" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5" />
+                    </div>
+                    <div class="md:col-span-4">
+                        <label class="filter-heading">Notes</label>
+                        <textarea name="notes" rows="2" class="filter-input w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5">{{ .Notes }}</textarea>
+                    </div>
+                    <div class="md:col-span-4 flex items-center gap-2">
+                        <button type="submit" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-xs">Save basket item</button>
+                    </div>
+                </form>
+            </details>
+            <form method="post" action="/basket/{{ .ID }}/remove" class="mt-2">
+                <input type="hidden" name="next" value="{{ $.BasketNext }}" />
+                <button type="submit" class="px-2.5 py-1 bg-gray-800 hover:bg-red-900/50 text-gray-400 hover:text-red-300 rounded-lg text-xs">Remove from basket</button>
+            </form>
+            {{ else }}
+            <form method="post" action="/basket/{{ .ID }}/add" class="mt-3">
+                <input type="hidden" name="next" value="{{ $.BasketNext }}" />
+                <button type="submit" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-xs">Add to basket</button>
+            </form>
+            {{ end }}
+        </div>
+        {{ end }}
+
+        <!-- Data / imports -->
+        <div class="grid gap-4">
+            <div class="sync-card">
+                <div class="sync-card-title">Screening CSV import</div>
+                <p class="text-xs text-gray-500 mb-3">
+                    Upload the four screening CSVs from the handoff package (under-10, pick-up-and-play,
+                    YouTube opportunities and short×video candidates). Rows are reconciled against the current
+                    catalog by normalized title, year, developer, store and platform; the catalog remains
+                    authoritative and the raw staging rows stay traceable.
+                </p>
+                <form method="post" action="/basket/import-screening" enctype="multipart/form-data" class="flex items-center gap-2 flex-wrap">
+                    <input type="file" name="files" multiple accept=".csv,text/csv" required
+                        class="text-xs text-gray-400 bg-gray-800 border border-gray-700 rounded-lg px-2 py-2 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-gray-700 file:text-gray-200" />
+                    <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">Import screening CSVs</button>
+                </form>
+            </div>
+
+            <div class="sync-card">
+                <div class="sync-card-title">HLTB playtime import</div>
+                <p class="text-xs text-gray-500 mb-3">
+                    No dataset is bundled: the suggested community HLTB snapshot has no declared license, so
+                    only import a CSV you have rights to use. Expected columns include
+                    <code class="text-gray-400">id,name,platform,developer,release_year,main_story,main_plus_sides,completionist,main_story_polled,main_plus_sides_polled,completionist_polled,source_url,crawled_at</code>.
+                    Missing values stay unknown, exact title+year/developer/platform matches are stored separately
+                    from the catalog, and unmatched or ambiguous rows are counted rather than guessed.
+                </p>
+                <form method="post" action="/basket/import-hltb" enctype="multipart/form-data" class="flex items-center gap-2 flex-wrap">
+                    <input type="file" name="file" accept=".csv,text/csv" required
+                        class="text-xs text-gray-400 bg-gray-800 border border-gray-700 rounded-lg px-2 py-2 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-gray-700 file:text-gray-200" />
+                    <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">Import HLTB CSV</button>
+                </form>
+            </div>
+
+            <div class="sync-card">
+                <div class="sync-card-title">Data coverage</div>
+                <div class="text-xs text-gray-400 grid gap-1">
+                    <div>Catalog games: {{ .CatalogGames }}</div>
+                    <div>Screening rows: {{ .ScreeningSummary.Rows }} ({{ .ScreeningSummary.Matched }} matched, {{ .ScreeningSummary.Ambiguous }} ambiguous, {{ .ScreeningSummary.Unmatched }} unmatched); {{ .ScreeningSummary.Candidates }} catalog candidates linked.</div>
+                    {{ if .HLTBSummary.TotalRows }}
+                    <div>HLTB: {{ .HLTBSummary.MatchedGames }} catalog games matched ({{ .HLTBSummary.MatchedRows }} rows), {{ .HLTBSummary.WithMainStory }} with main-story time: {{ .HLTBSummary.Under5 }} ≤5h, {{ .HLTBSummary.Under10 }} ≤10h, {{ .HLTBSummary.Over10 }} &gt;10h; {{ .HLTBSummary.Ambiguous }} ambiguous, {{ .HLTBSummary.Unmatched }} unmatched.{{ if .HLTBSummary.SourceDate }} Snapshot date {{ .HLTBSummary.SourceDate }}.{{ end }}</div>
+                    {{ else }}
+                    <div>HLTB: none imported yet; time values remain provisional screening estimates.</div>
+                    {{ end }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{{ end }}

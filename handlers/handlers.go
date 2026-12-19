@@ -67,6 +67,7 @@ var pageTemplates = []string{
 	"dashboard.html",
 	"library.html",
 	"collections.html",
+	"basket.html",
 	"game_detail.html",
 	"game_add.html",
 	"wishlist.html",

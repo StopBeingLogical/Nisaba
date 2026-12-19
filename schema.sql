@@ -124,6 +124,135 @@ CREATE TABLE IF NOT EXISTS game_collections (
 
 CREATE INDEX IF NOT EXISTS idx_game_collections_collection ON game_collections(collection_id);
 
+-- ============================================================
+-- SELECTION BASKET
+-- ============================================================
+
+-- Staging rows from the screening CSVs, reconciled against the catalog.
+-- The raw source row and match outcome stay traceable; catalog fields are
+-- never overwritten by an import.
+CREATE TABLE IF NOT EXISTS basket_screening_rows (
+    id                         INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_file                TEXT NOT NULL,
+    source_row                 INTEGER NOT NULL,
+    source_lines               TEXT,
+    title                      TEXT NOT NULL,
+    year                       TEXT,
+    developer                  TEXT,
+    platforms                  TEXT,
+    stores                     TEXT,
+    genres                     TEXT,
+    filter_kind                TEXT NOT NULL CHECK (filter_kind IN ('short', 'pickup', 'youtube', 'content')),
+    assessment                 TEXT,
+    rationale                  TEXT,
+    session_type               TEXT,
+    published_time_hours       REAL,
+    published_time_text        TEXT,
+    time_source_type           TEXT,
+    time_source_url            TEXT,
+    time_lookup_url            TEXT,
+    coverage_rationale         TEXT,
+    youtube_assessment         TEXT,
+    observed_youtube_evidence  TEXT,
+    example_video_url          TEXT,
+    youtube_search_url         TEXT,
+    source_priority            INTEGER,
+    game_id                    TEXT REFERENCES games(id) ON DELETE SET NULL,
+    match_status               TEXT NOT NULL DEFAULT 'unmatched' CHECK (match_status IN ('matched', 'ambiguous', 'unmatched')),
+    match_method               TEXT,
+    imported_at                TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_basket_screening_file   ON basket_screening_rows(source_file);
+CREATE INDEX IF NOT EXISTS idx_basket_screening_status ON basket_screening_rows(match_status);
+
+-- Derived candidate table: one row per catalog game with independent filter
+-- memberships and the evidence behind them.
+CREATE TABLE IF NOT EXISTS basket_candidates (
+    game_id                    TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+    in_short                   INTEGER NOT NULL DEFAULT 0,
+    in_pickup                  INTEGER NOT NULL DEFAULT 0,
+    in_youtube                 INTEGER NOT NULL DEFAULT 0,
+    short_rationale            TEXT,
+    pickup_rationale           TEXT,
+    youtube_rationale          TEXT,
+    session_type               TEXT,
+    source_priority            INTEGER,
+    published_time_hours       REAL,
+    published_time_text        TEXT,
+    time_source_type           TEXT,
+    time_source_url            TEXT,
+    time_lookup_url            TEXT,
+    youtube_assessment         TEXT,
+    observed_youtube_evidence  TEXT,
+    example_video_url          TEXT,
+    youtube_search_url         TEXT,
+    source_file                TEXT,
+    source_lines               TEXT,
+    updated_at                 TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_basket_candidates_flags ON basket_candidates(in_short, in_pickup, in_youtube);
+
+-- User's basket decisions and subjective/preference metadata, kept separate
+-- from verified time evidence and screening estimates.
+CREATE TABLE IF NOT EXISTS basket_items (
+    game_id               TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+    priority              INTEGER NOT NULL DEFAULT 0,
+    status                TEXT NOT NULL DEFAULT 'queued'
+                              CHECK (status IN ('queued', 'playing', 'finished', 'dropped', 'deferred')),
+    mental_demand         TEXT NOT NULL DEFAULT 'unknown'
+                              CHECK (mental_demand IN ('low', 'moderate', 'high', 'unknown')),
+    content_potential     TEXT NOT NULL DEFAULT 'unknown'
+                              CHECK (content_potential IN ('low', 'medium', 'high', 'unknown')),
+    session_minutes_min   INTEGER,
+    session_minutes_max   INTEGER,
+    play_structure        TEXT,
+    mechanical_demand     TEXT,
+    narrative_investment  TEXT,
+    learning_curve        TEXT,
+    resume_friction       TEXT,
+    mood                  TEXT,
+    input_preference      TEXT,
+    recording_intent      TEXT NOT NULL DEFAULT 'none'
+                              CHECK (recording_intent IN ('none', 'first_impressions', 'full_playthrough', 'retrospective')),
+    recording_status      TEXT NOT NULL DEFAULT 'unrecorded'
+                              CHECK (recording_status IN ('unrecorded', 'recorded', 'editing', 'published')),
+    content_angle         TEXT,
+    why                   TEXT,
+    notes                 TEXT,
+    added_at              TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at            TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- HLTB-format playtime evidence reconciled to catalog games. Missing values
+-- stay NULL (unknown), never zero hours; unmatched/ambiguous rows are kept for
+-- review without a game_id.
+CREATE TABLE IF NOT EXISTS hltb_estimates (
+    id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+    hltb_id                 TEXT NOT NULL,
+    name                    TEXT NOT NULL,
+    release_year            TEXT,
+    developer               TEXT,
+    platform                TEXT,
+    source_url              TEXT,
+    source_date             TEXT,
+    main_story_hours        REAL,
+    main_plus_sides_hours   REAL,
+    completionist_hours     REAL,
+    main_story_polled       INTEGER,
+    main_plus_sides_polled  INTEGER,
+    completionist_polled    INTEGER,
+    game_id                 TEXT REFERENCES games(id) ON DELETE SET NULL,
+    match_status            TEXT NOT NULL DEFAULT 'unmatched' CHECK (match_status IN ('matched', 'ambiguous', 'unmatched')),
+    match_method            TEXT,
+    match_confidence        TEXT,
+    imported_at             TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_hltb_estimates_game   ON hltb_estimates(game_id);
+CREATE INDEX IF NOT EXISTS idx_hltb_estimates_status ON hltb_estimates(match_status);
+
 -- Store links
 CREATE TABLE IF NOT EXISTS game_stores (
     game_id     TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,

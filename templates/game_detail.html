@@ -154,6 +154,57 @@
                 {{ template "game_collections_partial.html" .GameCollections }}
             </div>
 
+            <!-- Basket & play time -->
+            <div class="sync-card">
+                <div class="sync-card-title">Basket &amp; Play Time</div>
+                {{ if .BasketGame }}
+                    {{ if .BasketGame.HasTime }}
+                    <div class="text-sm text-gray-200">{{ .BasketGame.TimeDisplay }}</div>
+                    <div class="text-xs text-gray-500">{{ .BasketGame.TimeSourceLabel }}{{ if .BasketGame.TimeIsProvisional }} · provisional{{ end }}</div>
+                    {{ end }}
+                    {{ if .BasketGame.HasHLTB }}
+                    <div class="mt-2 flex flex-col gap-1 text-xs text-gray-400">
+                        {{ if .BasketGame.MainStoryLabel }}<div>Main story: {{ .BasketGame.MainStoryLabel }}{{ if gt .BasketGame.MainStoryPolled 0 }} ({{ .BasketGame.MainStoryPolled }} polls){{ end }}</div>{{ end }}
+                        {{ if .BasketGame.MainPlusLabel }}<div>Main + sides: {{ .BasketGame.MainPlusLabel }}{{ if gt .BasketGame.MainPlusSidesPolled 0 }} ({{ .BasketGame.MainPlusSidesPolled }}){{ end }}</div>{{ end }}
+                        {{ if .BasketGame.CompletionistLabel }}<div>Completionist: {{ .BasketGame.CompletionistLabel }}{{ if gt .BasketGame.CompletionistPolled 0 }} ({{ .BasketGame.CompletionistPolled }}){{ end }}</div>{{ end }}
+                        <div class="text-gray-500">
+                            {{ if .BasketGame.HLTBMatchConfidence }}Match: {{ .BasketGame.HLTBMatchConfidence }}{{ if .BasketGame.HLTBMatchMethod }} · {{ .BasketGame.HLTBMatchMethod }}{{ end }}{{ end }}
+                            {{ if .BasketGame.HLTBSourceDate }} · snapshot {{ .BasketGame.HLTBSourceDate }}{{ end }}
+                        </div>
+                        {{ if .BasketGame.HLTBSourceURL }}<a href="{{ .BasketGame.HLTBSourceURL }}" class="text-amber-400 hover:text-amber-300">HLTB entry ↗</a>{{ end }}
+                    </div>
+                    {{ else if .BasketGame.PublishedTimeLabel }}
+                    <div class="mt-1 text-xs text-gray-500">Published estimate: {{ .BasketGame.PublishedTimeLabel }}{{ if .BasketGame.TimeSourceType }} · {{ .BasketGame.TimeSourceType }}{{ end }}{{ if .BasketGame.TimeSourceURL }} · <a href="{{ .BasketGame.TimeSourceURL }}" class="text-amber-400 hover:text-amber-300">source ↗</a>{{ end }}</div>
+                    {{ else if not .BasketGame.HasTime }}
+                    <p class="text-xs text-gray-500">No time estimate yet.</p>
+                    {{ end }}
+                    {{ if .BasketGame.HasCandidate }}
+                    <div class="mt-2 flex flex-wrap gap-1 text-[10px] uppercase tracking-wide">
+                        {{ if .BasketGame.InShort }}<span class="bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded">Short</span>{{ end }}
+                        {{ if .BasketGame.InPickup }}<span class="bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded">Pick-up</span>{{ end }}
+                        {{ if .BasketGame.InYouTube }}<span class="bg-fuchsia-500/20 text-fuchsia-300 px-1.5 py-0.5 rounded">Video lead</span>{{ end }}
+                    </div>
+                    {{ end }}
+                    {{ if .BasketGame.InBasket }}
+                    <div class="mt-3 text-xs text-gray-300">{{ .BasketGame.PriorityLabel }} priority · {{ .BasketGame.StatusLabel }}</div>
+                    <div class="mt-1 text-xs text-gray-500">Session: {{ .BasketGame.SessionDisplay }} · mental: {{ .BasketGame.MentalDemand }} · content: {{ .BasketGame.ContentPotential }}</div>
+                    <div class="mt-1 text-xs text-gray-500">Recording: {{ .BasketGame.RecordingIntentLabel }} · {{ .BasketGame.RecordingStatusLabel }}</div>
+                    <a href="/basket" class="inline-block mt-2 text-xs text-amber-400 hover:text-amber-300">Open in basket →</a>
+                    {{ else }}
+                    <form method="post" action="/basket/{{ .Game.ID }}/add" class="mt-3">
+                        <input type="hidden" name="next" value="/library/{{ .Game.ID }}" />
+                        <button type="submit" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-xs transition">Add to basket</button>
+                    </form>
+                    {{ end }}
+                {{ else }}
+                <p class="text-xs text-gray-500 mb-2">Not screened or timed yet.</p>
+                <form method="post" action="/basket/{{ .Game.ID }}/add">
+                    <input type="hidden" name="next" value="/library/{{ .Game.ID }}" />
+                    <button type="submit" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-xs">Add to basket</button>
+                </form>
+                {{ end }}
+            </div>
+
         </div>
 
         <!-- Center column: description + DLC + user data -->

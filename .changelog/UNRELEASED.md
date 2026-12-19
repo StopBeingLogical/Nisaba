@@ -9,6 +9,8 @@
 ---
 
 ## Top-Level Changes (Major only)
+- Added a Selection Basket decision page (`/basket`) seeded by reconciling the four screening CSVs against the catalog, with independent short (<10h), pick-up-and-play, video-opportunity and short×video views, personal/content filters (minutes, energy, device, recording intent, status), per-game basket metadata, and a game-detail playtime/basket card (2026-12-19)
+- Added an HLTB-format CSV import path (`/basket/import-hltb`) that stores matched playtime evidence, polls, source date and match confidence separately from the catalog, keeps unmatched/ambiguous rows for review, and falls back to provisional screening estimates; no dataset is bundled because the suggested community snapshot has no declared license (2026-12-19)
 - Added library collections: Steam library collections can be exported from the local Steam client (`scripts/export-steam-collections.sh`) and uploaded on the Sync page as read-only categories; local collections can be created, renamed, deleted and assigned to games from any storefront (2026-12-16)
 - Split the Sync page into Full Sync, Ownership Only, Wishlists Only, Enrichment Only and Pricing Only actions sharing the same pipeline steps, with per-card last-run timestamps and action buttons locked while a sync runs (2026-12-16)
 - Wishlist pricing now uses ITAD alone to store an on-sale boolean; GG.deals comparison and reseller scraping are removed, and storefront attribution is no longer shown (2026-12-16)
@@ -49,6 +51,7 @@
 - Added 3 lowest prices display on wishlist detail pages (2026-06-28)
 
 ## db/ Changes
+- Added `basket_screening_rows`, `basket_candidates`, `basket_items` and `hltb_estimates` schema plus store methods to reconcile screening rows, rebuild candidates, save/remove basket items, and summarize HLTB coverage; queries for the basket pool join catalog/screening/basket/HLTB views without modifying catalog identity (2026-12-19)
 - Added `collections` and `game_collections` tables (Steam-sourced collections read-only, local collections editable) plus store methods to list/filter/assign them and replace Steam collection membership (2026-12-16)
 - Added additive `wishlist_entries.on_sale` column and dropped GG.deals comparison/reseller price writers; pricing updates no longer store a storefront or append price history (2026-12-16)
 - Added additive `games.is_dlc` column and wired `HasSeparateDLC` to real DLC contents/children so the library "Has DLC" indicator renders (2026-12-16)
@@ -79,6 +82,7 @@
 - Added migration: price_thresholds table with 4 seeded default rows (2026-06-28)
 
 ## handlers/ Changes
+- Added the Selection Basket page (`/basket`) with independent views, personal/content filters, per-item edit/remove and quick-add routes, plus screening CSV and HLTB CSV upload handlers; game detail now shows a Basket & Play Time card (2026-12-19)
 - Added the Collections page (`/collections`), game-detail collection assignment/removal, library sidebar collection filters and the Sync page Steam Collections Import upload handler (2026-12-16)
 - Fixed game detail store links to use the `sql.NullString` value so the `↗` button opens the actual store URL in the same tab instead of `#ZgotmplZ` (2026-12-16)
 - Added `POST /sync/ownership` for the Ownership Only card and per-card last-run timestamps on the Sync page; sync action buttons now disable while any sync job is running (2026-12-16)
@@ -114,6 +118,7 @@
 - Added 3 lowest prices display to wishlist detail page (2026-06-28)
 
 ## sync/ Changes
+- Added screening CSV reconciliation (`ImportBasketScreening`) matching normalized title, year, developer, store and platform with deterministic catalog-duplicate selection, plus HLTB CSV streaming import (`ImportHLTB`) with stable-id-first matching, ambiguous/unmatched capture, and duration distribution reporting; tests cover both paths against the real schema (2026-12-19)
 - Added `ImportSteamCollections` and `scripts/export_steam_collections.py` to read Steam client cloud-storage collections and refresh read-only Steam collections in Nisaba; Ownership/Full Sync also auto-imports `steam_collections.json` from the data directory (2026-12-16)
 - ITAD pricing records `on_sale` from the deal's `cut` and no longer stores storefront names or deal URLs; removed `sync/ggdeals.go` pricing sync, `sync/resellers.go`, `sync/allkeyshop.go` and `sync/chromeclient.go` (2026-12-16)
 - Heroic importer now accepts Steam, itch.io and Humble Bundle entries; GOG remains skipped in favour of the daily server sync (2026-12-16)
@@ -145,6 +150,7 @@
 - Added NormalizePack() for URL-safe pack ID slug generation
 
 ## schema/ Changes
+- Documented the selection basket tables (`basket_screening_rows`, `basket_candidates`, `basket_items`, `hltb_estimates`) and their indexes (2026-12-19)
 - Added mystery_pack_scrape_queues with ISO timestamps and applied_at tracking
 - Added mystery_pack_offers with seller-specific pricing and validity dates
 - Added mystery_pack_price_history for trend analysis and price auditing

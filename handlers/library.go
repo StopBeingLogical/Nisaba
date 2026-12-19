@@ -193,6 +193,9 @@ func (h *Handler) GameDetail(w http.ResponseWriter, r *http.Request) {
 	base["Contents"] = contents
 	base["DLCs"] = dlcs
 	base["GameCollections"] = h.gameCollectionsData(id)
+	if bg, err := h.store.GetBasketGame(id); err == nil && bg != nil {
+		base["BasketGame"] = h.basketCard(*bg)
+	}
 
 	h.render(w, "game_detail.html", base)
 }

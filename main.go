@@ -157,6 +157,14 @@ func main() {
 		r.Post("/collections/{id}/rename", h.RenameCollection)
 		r.Post("/collections/{id}/delete", h.DeleteCollection)
 
+		// Selection basket
+		r.Get("/basket", h.Basket)
+		r.Post("/basket/{id}/add", h.QuickAddBasketItem)
+		r.Post("/basket/{id}/save", h.SaveBasketItem)
+		r.Post("/basket/{id}/remove", h.RemoveBasketItem)
+		r.Post("/basket/import-screening", h.ImportBasketScreening)
+		r.Post("/basket/import-hltb", h.ImportHLTB)
+
 		// Logs
 		r.Get("/logs", h.Logs)
 		r.Get("/logs/console", h.LogsConsole)
