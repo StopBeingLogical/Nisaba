@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/csv"
 	"fmt"
 	"io"
 	"log"
@@ -769,6 +770,41 @@ func (h *Handler) ImportBasketScreening(w http.ResponseWriter, r *http.Request) 
 	}
 	log.Printf("basket screening import: %s", msg)
 	basketNoticeRedirect(w, r, "notice", msg)
+}
+
+// ExportHLTB serves the currently matched HLTB rows as a CSV in the import format.
+func (h *Handler) ExportHLTB(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.store.ListMatchedHLTBForExport()
+	if err != nil {
+		http.Error(w, "db error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="nisaba-hltb.csv"`)
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{"id", "name", "platform", "developer", "release_year",
+		"main_story_polled", "main_story", "main_plus_sides_polled", "main_plus_sides",
+		"completionist_polled", "completionist", "source_url", "crawled_at"})
+	floatCell := func(p *float64) string {
+		if p == nil {
+			return ""
+		}
+		return strconv.FormatFloat(*p, 'f', -1, 64)
+	}
+	intCell := func(p *int) string {
+		if p == nil {
+			return ""
+		}
+		return strconv.Itoa(*p)
+	}
+	for _, row := range rows {
+		_ = cw.Write([]string{row.HLTBID, row.Name, row.Platform, row.Developer, row.ReleaseYear,
+			intCell(row.MainStoryPolled), floatCell(row.MainStoryHours),
+			intCell(row.MainPlusSidesPolled), floatCell(row.MainPlusSidesHours),
+			intCell(row.CompletionistPolled), floatCell(row.CompletionistHours),
+			row.SourceURL, row.SourceDate})
+	}
+	cw.Flush()
 }
 
 // ImportHLTB accepts an HLTB-format CSV upload.

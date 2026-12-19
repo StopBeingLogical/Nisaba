@@ -118,6 +118,7 @@
 - Added 3 lowest prices display to wishlist detail page (2026-06-28)
 
 ## sync/ Changes
+- HLTB CSV imports now merge/upsert matched evidence per HLTB id and catalog game, so delta imports preserve earlier estimates; added matched-row CSV export and a targeted local Chrome scraper (`scripts/scrape_hltb.mjs`) for library-only snapshots, including a `--server` round-trip mode that logs in, downloads the library and current HLTB CSV, scrapes, and uploads the result (2026-12-19)
 - Added screening CSV reconciliation (`ImportBasketScreening`) matching normalized title, year, developer, store and platform with deterministic catalog-duplicate selection, plus HLTB CSV streaming import (`ImportHLTB`) with stable-id-first matching, ambiguous/unmatched capture, and duration distribution reporting; tests cover both paths against the real schema (2026-12-19)
 - Added `ImportSteamCollections` and `scripts/export_steam_collections.py` to read Steam client cloud-storage collections and refresh read-only Steam collections in Nisaba; Ownership/Full Sync also auto-imports `steam_collections.json` from the data directory (2026-12-16)
 - ITAD pricing records `on_sale` from the deal's `cut` and no longer stores storefront names or deal URLs; removed `sync/ggdeals.go` pricing sync, `sync/resellers.go`, `sync/allkeyshop.go` and `sync/chromeclient.go` (2026-12-16)

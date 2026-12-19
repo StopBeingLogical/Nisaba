@@ -841,7 +841,7 @@ func ImportHLTB(store *db.Store, r io.Reader) (HLTBImportResult, error) {
 		stored = append(stored, row)
 	}
 
-	if err := store.ReplaceHLTBEstimates(stored); err != nil {
+	if err := store.UpsertHLTBEstimates(stored); err != nil {
 		return result, fmt.Errorf("save HLTB estimates: %w", err)
 	}
 

@@ -164,6 +164,7 @@ func main() {
 		r.Post("/basket/{id}/remove", h.RemoveBasketItem)
 		r.Post("/basket/import-screening", h.ImportBasketScreening)
 		r.Post("/basket/import-hltb", h.ImportHLTB)
+		r.Get("/basket/hltb-export", h.ExportHLTB)
 
 		// Logs
 		r.Get("/logs", h.Logs)

@@ -147,3 +147,48 @@ func TestImportHLTB(t *testing.T) {
 		t.Fatalf("summary = %+v", summary)
 	}
 }
+
+func TestImportHLTBMergePreservesExisting(t *testing.T) {
+	store := newBasketTestStore(t)
+
+	first := "id,name,platform,developer,release_year,main_story_polled,main_story,source_url,crawled_at\n" +
+		"1,Alpha,PC,Dev One,2020,8,4,https://howlongtobeat.com/game/1,2026-03-27T10:00:00Z\n" +
+		"2,Beta,PC,Dev Two,2021,10,2.5,https://howlongtobeat.com/game/2,2026-03-27T10:00:00Z\n"
+	if _, err := ImportHLTB(store, strings.NewReader(first)); err != nil {
+		t.Fatalf("first import: %v", err)
+	}
+
+	delta := "id,name,platform,developer,release_year,main_story_polled,main_story,source_url,crawled_at\n" +
+		"2,Beta,PC,Dev Two,2021,12,3.5,https://howlongtobeat.com/game/2,2026-12-19T10:00:00Z\n" +
+		"9,Duplicate,PC,Same Dev,2020,5,7,https://howlongtobeat.com/game/9,2026-12-19T10:00:00Z\n"
+	result, err := ImportHLTB(store, strings.NewReader(delta))
+	if err != nil {
+		t.Fatalf("delta import: %v", err)
+	}
+	if result.Matched != 2 {
+		t.Fatalf("delta matched = %d, want 2", result.Matched)
+	}
+
+	alpha, err := store.GetBasketGame("alpha")
+	if err != nil || alpha == nil || !alpha.HasHLTB || alpha.MainStoryHours != 4 || alpha.MainStoryPolled != 8 {
+		t.Fatalf("alpha after delta = %+v, err=%v", alpha, err)
+	}
+	beta, err := store.GetBasketGame("beta")
+	if err != nil || beta == nil || beta.MainStoryHours != 3.5 || beta.MainStoryPolled != 12 || beta.HLTBSourceDate != "2026-12-19T10:00:00Z" {
+		t.Fatalf("beta after delta = %+v, err=%v", beta, err)
+	}
+	summary, err := store.GetHLTBSummary()
+	if err != nil {
+		t.Fatalf("summary: %v", err)
+	}
+	if summary.TotalRows != 3 || summary.MatchedGames != 3 {
+		t.Fatalf("summary after delta = %+v, want 3 rows/games", summary)
+	}
+	exported, err := store.ListMatchedHLTBForExport()
+	if err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	if len(exported) != 3 {
+		t.Fatalf("export rows = %d, want 3", len(exported))
+	}
+}

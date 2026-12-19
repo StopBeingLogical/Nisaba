@@ -341,17 +341,45 @@ WHERE match_status = 'matched' AND game_id IS NOT NULL AND hltb_id != ''`)
 	return out, rows.Err()
 }
 
-// ReplaceHLTBEstimates replaces the stored HLTB reconciliation rows.
-func (s *Store) ReplaceHLTBEstimates(rows []HLTBEstimateRow) error {
+// UpsertHLTBEstimates merges HLTB rows into the stored evidence. A row replaces
+// any previous snapshot for the same HLTB id, and a matched row replaces previous
+// matched snapshots for the same catalog game, while rows not in this batch are
+// kept so delta imports preserve existing estimates.
+func (s *Store) UpsertHLTBEstimates(rows []HLTBEstimateRow) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec(`DELETE FROM hltb_estimates`); err != nil {
+	delHLTB, err := tx.Prepare(`DELETE FROM hltb_estimates WHERE hltb_id = ?`)
+	if err != nil {
 		return err
 	}
+	defer delHLTB.Close()
+	delGame, err := tx.Prepare(`DELETE FROM hltb_estimates WHERE game_id = ? AND match_status = 'matched'`)
+	if err != nil {
+		return err
+	}
+	defer delGame.Close()
+
+	seenHLTB := map[string]bool{}
+	seenGame := map[string]bool{}
+	for _, r := range rows {
+		if r.HLTBID != "" && !seenHLTB[r.HLTBID] {
+			seenHLTB[r.HLTBID] = true
+			if _, err := delHLTB.Exec(r.HLTBID); err != nil {
+				return err
+			}
+		}
+		if r.MatchStatus == "matched" && r.GameID != "" && !seenGame[r.GameID] {
+			seenGame[r.GameID] = true
+			if _, err := delGame.Exec(r.GameID); err != nil {
+				return err
+			}
+		}
+	}
+
 	stmt, err := tx.Prepare(`
 INSERT INTO hltb_estimates (
     hltb_id, name, release_year, developer, platform, source_url, source_date,
@@ -380,6 +408,61 @@ INSERT INTO hltb_estimates (
 		}
 	}
 	return tx.Commit()
+}
+
+// ListMatchedHLTBForExport returns matched HLTB rows in the CSV import shape.
+func (s *Store) ListMatchedHLTBForExport() ([]HLTBEstimateRow, error) {
+	rows, err := s.db.Query(`
+SELECT hltb_id, name, COALESCE(release_year, ''), COALESCE(developer, ''),
+       COALESCE(platform, ''), COALESCE(source_url, ''), COALESCE(source_date, ''),
+       main_story_hours, main_plus_sides_hours, completionist_hours,
+       main_story_polled, main_plus_sides_polled, completionist_polled,
+       COALESCE(game_id, ''), match_status, COALESCE(match_method, ''), COALESCE(match_confidence, '')
+FROM hltb_estimates
+WHERE match_status = 'matched'
+ORDER BY lower(name), id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []HLTBEstimateRow
+	for rows.Next() {
+		var r HLTBEstimateRow
+		var ms, mps, comp sql.NullFloat64
+		var msp, mpsp, cp sql.NullInt64
+		if err := rows.Scan(&r.HLTBID, &r.Name, &r.ReleaseYear, &r.Developer,
+			&r.Platform, &r.SourceURL, &r.SourceDate,
+			&ms, &mps, &comp, &msp, &mpsp, &cp,
+			&r.GameID, &r.MatchStatus, &r.MatchMethod, &r.MatchConfidence); err != nil {
+			return nil, err
+		}
+		if ms.Valid {
+			v := ms.Float64
+			r.MainStoryHours = &v
+		}
+		if mps.Valid {
+			v := mps.Float64
+			r.MainPlusSidesHours = &v
+		}
+		if comp.Valid {
+			v := comp.Float64
+			r.CompletionistHours = &v
+		}
+		if msp.Valid {
+			v := int(msp.Int64)
+			r.MainStoryPolled = &v
+		}
+		if mpsp.Valid {
+			v := int(mpsp.Int64)
+			r.MainPlusSidesPolled = &v
+		}
+		if cp.Valid {
+			v := int(cp.Int64)
+			r.CompletionistPolled = &v
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // HLTBSummary is the duration / match coverage shown on the basket page.

@@ -346,16 +346,29 @@
                 <div class="sync-card-title">HLTB playtime import</div>
                 <p class="text-xs text-gray-500 mb-3">
                     No dataset is bundled: the suggested community HLTB snapshot has no declared license, so
-                    only import a CSV you have rights to use. Expected columns include
+                    only import a CSV you have rights to use. Import merges rows into the current evidence,
+                    so a delta CSV for newly added library games keeps existing estimates. Expected columns include
                     <code class="text-gray-400">id,name,platform,developer,release_year,main_story,main_plus_sides,completionist,main_story_polled,main_plus_sides_polled,completionist_polled,source_url,crawled_at</code>.
                     Missing values stay unknown, exact title+year/developer/platform matches are stored separately
                     from the catalog, and unmatched or ambiguous rows are counted rather than guessed.
+                </p>
+                <p class="text-xs text-gray-500 mb-3">
+                    Targeted local scraper (personal use, requires Google Chrome): run
+                    <code class="text-gray-400">NISABA_PASSWORD=… node scripts/scrape_hltb.mjs --server https://nisaba.damnaliens.us</code>
+                    to log in, download the library and current matched HLTB CSV, scrape, and upload the result
+                    automatically. Without <code class="text-gray-400">--server</code>, download the library JSON from
+                    <code class="text-gray-400">/library/export?format=json</code>, pass it with
+                    <code class="text-gray-400">--library</code> and <code class="text-gray-400">--existing</code>,
+                    then upload the output here. Use <code class="text-gray-400">--refresh</code> to re-query existing snapshots.
                 </p>
                 <form method="post" action="/basket/import-hltb" enctype="multipart/form-data" class="flex items-center gap-2 flex-wrap">
                     <input type="file" name="file" accept=".csv,text/csv" required
                         class="text-xs text-gray-400 bg-gray-800 border border-gray-700 rounded-lg px-2 py-2 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-gray-700 file:text-gray-200" />
                     <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold rounded-lg text-sm transition">Import HLTB CSV</button>
                 </form>
+                <div class="mt-3">
+                    <a href="/basket/hltb-export" class="text-xs text-amber-400 hover:text-amber-300">Download current matched HLTB CSV →</a>
+                </div>
             </div>
 
             <div class="sync-card">
