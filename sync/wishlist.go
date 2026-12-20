@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"nisaba/db"
@@ -52,13 +53,14 @@ func SyncSteamWishlist(store *db.Store) (WishlistResult, error) {
 		appIDs = append(appIDs, strconv.FormatInt(item.AppID, 10))
 	}
 
-	// ── Step 3: resolve titles from our library first (free) ─────────────────
+	// ── Step 3: resolve titles from our library and wishlist (free) ───────────
 	knownTitles, _ := store.GameTitlesByStoreID("steam", appIDs)
+	existingTitles, _ := store.WishlistResolvedTitles()
 
-	// ── Step 4: batch-fetch names for games not already in library ───────────
+	// ── Step 4: batch-fetch names only for titles still unknown ──────────────
 	var unknown []string
 	for _, id := range appIDs {
-		if _, ok := knownTitles[id]; !ok {
+		if knownTitles[id] == "" && existingTitles["steam-wish-"+id] == "" {
 			unknown = append(unknown, id)
 		}
 	}
@@ -71,7 +73,10 @@ func SyncSteamWishlist(store *db.Store) (WishlistResult, error) {
 		id := "steam-wish-" + appIDStr
 		keepIDs = append(keepIDs, id)
 
-		title := knownTitles[appIDStr]
+		title := existingTitles[id]
+		if title == "" {
+			title = knownTitles[appIDStr]
+		}
 		if title == "" {
 			title = fetchedTitles[appIDStr]
 		}
@@ -178,60 +183,36 @@ func fetchSteamAppName(client *http.Client, appID string) string {
 	return ""
 }
 
-// batchFetchSteamNames tries a batch appdetails request first; if it returns
-// nothing (Steam sometimes blocks batches), falls back to individual requests.
+// batchFetchSteamNames resolves missing wishlist titles. Steam's appdetails
+// endpoint only accepts one appid per request now, so requests run in a small
+// worker pool and unnamed apps fall back to scraping the store page.
 func batchFetchSteamNames(client *http.Client, appIDs []string) map[string]string {
 	result := make(map[string]string, len(appIDs))
 	if len(appIDs) == 0 {
 		return result
 	}
 
-	// Try batch (undocumented but fast when it works).
-	batchURL := "https://store.steampowered.com/api/appdetails?filters=basic&appids=" +
-		strings.Join(appIDs, ",")
-	req, _ := http.NewRequest("GET", batchURL, nil)
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-	if resp, err := client.Do(req); err == nil {
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if resp.StatusCode == http.StatusOK && len(body) > 2 && body[0] == '{' {
-			var raw map[string]steamAppDetail
-			if json.Unmarshal(body, &raw) == nil {
-				for id, entry := range raw {
-					if entry.Success && entry.Data.Name != "" {
-						result[id] = entry.Data.Name
-					}
-				}
+	var mu sync.Mutex
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, id := range appIDs {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			name := fetchSteamAppName(client, id)
+			if name == "" {
+				name = fetchSteamAppNameFromPage(client, id)
 			}
-		}
+			if name != "" {
+				mu.Lock()
+				result[id] = name
+				mu.Unlock()
+			}
+		}(id)
 	}
-
-	// Fall back to individual requests for any still-missing IDs.
-	ticker := time.NewTicker(300 * time.Millisecond)
-	defer ticker.Stop()
-	for _, id := range appIDs {
-		if result[id] != "" {
-			continue
-		}
-		<-ticker.C
-		if name := fetchSteamAppName(client, id); name != "" {
-			result[id] = name
-		}
-	}
-
-	// Final fallback: scrape the store page for games the API won't name
-	// (unreleased / coming-soon / restricted apps where appdetails returns false).
-	pageTicker := time.NewTicker(500 * time.Millisecond)
-	defer pageTicker.Stop()
-	for _, id := range appIDs {
-		if result[id] != "" {
-			continue
-		}
-		<-pageTicker.C
-		if name := fetchSteamAppNameFromPage(client, id); name != "" {
-			result[id] = name
-		}
-	}
+	wg.Wait()
 	return result
 }
 

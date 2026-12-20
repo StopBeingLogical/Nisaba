@@ -1494,6 +1494,27 @@ func (s *Store) DeleteWishlistEntry(id string) error {
 	return err
 }
 
+// WishlistResolvedTitles returns id → title for wishlist entries whose title
+// has already been resolved (not a "Steam App NNN" placeholder).
+func (s *Store) WishlistResolvedTitles() (map[string]string, error) {
+	rows, err := s.db.Query(`
+SELECT id, title FROM wishlist_entries
+WHERE title NOT LIKE 'Steam App %' AND title != ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make(map[string]string)
+	for rows.Next() {
+		var id, title string
+		if err := rows.Scan(&id, &title); err != nil {
+			return nil, err
+		}
+		result[id] = title
+	}
+	return result, rows.Err()
+}
+
 // UpsertWishlistEntry inserts a wishlist entry. On conflict it updates title/sort_title
 // only when the stored title is still a "Steam App XXXXXXX" placeholder.
 func (s *Store) UpsertWishlistEntry(id, title, sortTitle string) error {

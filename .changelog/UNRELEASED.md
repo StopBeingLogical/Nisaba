@@ -51,6 +51,7 @@
 - Added 3 lowest prices display on wishlist detail pages (2026-06-28)
 
 ## db/ Changes
+- Added `WishlistResolvedTitles()` so the Steam wishlist sync reuses stored titles instead of re-fetching them (2026-12-20)
 - Added `basket_screening_rows`, `basket_candidates`, `basket_items` and `hltb_estimates` schema plus store methods to reconcile screening rows, rebuild candidates, save/remove basket items, and summarize HLTB coverage; queries for the basket pool join catalog/screening/basket/HLTB views without modifying catalog identity (2026-12-19)
 - Added `collections` and `game_collections` tables (Steam-sourced collections read-only, local collections editable) plus store methods to list/filter/assign them and replace Steam collection membership (2026-12-16)
 - Added additive `wishlist_entries.on_sale` column and dropped GG.deals comparison/reseller price writers; pricing updates no longer store a storefront or append price history (2026-12-16)
@@ -118,6 +119,7 @@
 - Added 3 lowest prices display to wishlist detail page (2026-06-28)
 
 ## sync/ Changes
+- Steam wishlist sync no longer re-fetches names for the whole wishlist on every run: titles already resolved in the wishlist are reused, and remaining unknown titles are fetched concurrently instead of through sequential 300/500 ms passes (an 820-entry sync was taking ~10 minutes because the multi-app `appdetails` request now returns HTTP 400; missing titles only) (2026-12-20)
 - HLTB CSV imports now merge/upsert matched evidence per HLTB id and catalog game, so delta imports preserve earlier estimates; added matched-row CSV export and a targeted local Chrome scraper (`scripts/scrape_hltb.mjs`) for library-only snapshots, including a `--server` round-trip mode that logs in, downloads the library and current HLTB CSV, scrapes, and uploads the result (2026-12-19)
 - Added screening CSV reconciliation (`ImportBasketScreening`) matching normalized title, year, developer, store and platform with deterministic catalog-duplicate selection, plus HLTB CSV streaming import (`ImportHLTB`) with stable-id-first matching, ambiguous/unmatched capture, and duration distribution reporting; tests cover both paths against the real schema (2026-12-19)
 - Added `ImportSteamCollections` and `scripts/export_steam_collections.py` to read Steam client cloud-storage collections and refresh read-only Steam collections in Nisaba; Ownership/Full Sync also auto-imports `steam_collections.json` from the data directory (2026-12-16)
