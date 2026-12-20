@@ -1515,31 +1515,55 @@ WHERE title NOT LIKE 'Steam App %' AND title != ''`)
 	return result, rows.Err()
 }
 
-// UpsertWishlistEntry inserts a wishlist entry. On conflict it updates title/sort_title
-// only when the stored title is still a "Steam App XXXXXXX" placeholder.
-func (s *Store) UpsertWishlistEntry(id, title, sortTitle string) error {
-	_, err := s.db.Exec(`
+// WishlistUpsert is one wishlist entry and its Steam store link.
+type WishlistUpsert struct {
+	ID        string
+	Title     string
+	SortTitle string
+	StoreID   string
+	StoreURL  string
+}
+
+// UpsertWishlistBatch writes wishlist entries and their store links in a single
+// transaction. Entry titles only replace an existing "Steam App XXXXXXX" placeholder.
+func (s *Store) UpsertWishlistBatch(entries []WishlistUpsert) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	entryStmt, err := tx.Prepare(`
 INSERT INTO wishlist_entries (id, title, sort_title, enrichment_status)
 VALUES (?, ?, ?, 'needs_review')
 ON CONFLICT(id) DO UPDATE SET
     title      = CASE WHEN wishlist_entries.title LIKE 'Steam App %' THEN excluded.title ELSE wishlist_entries.title END,
-    sort_title = CASE WHEN wishlist_entries.title LIKE 'Steam App %' THEN excluded.sort_title ELSE wishlist_entries.sort_title END`,
-		id, title, sortTitle,
-	)
-	return err
-}
+    sort_title = CASE WHEN wishlist_entries.title LIKE 'Steam App %' THEN excluded.sort_title ELSE wishlist_entries.sort_title END`)
+	if err != nil {
+		return err
+	}
+	defer entryStmt.Close()
 
-// UpsertWishlistStoreLink inserts or updates a wishlist_stores row.
-func (s *Store) UpsertWishlistStoreLink(wishlistID, store, storeID, storeURL string) error {
-	_, err := s.db.Exec(`
+	linkStmt, err := tx.Prepare(`
 INSERT INTO wishlist_stores (wishlist_id, store, store_id, store_url)
-VALUES (?, ?, ?, ?)
+VALUES (?, 'steam', ?, ?)
 ON CONFLICT(wishlist_id, store) DO UPDATE SET
     store_id  = excluded.store_id,
-    store_url = excluded.store_url`,
-		wishlistID, store, storeID, storeURL,
-	)
-	return err
+    store_url = excluded.store_url`)
+	if err != nil {
+		return err
+	}
+	defer linkStmt.Close()
+
+	for _, e := range entries {
+		if _, err := entryStmt.Exec(e.ID, e.Title, e.SortTitle); err != nil {
+			return fmt.Errorf("%s: %w", e.ID, err)
+		}
+		if _, err := linkStmt.Exec(e.ID, e.StoreID, e.StoreURL); err != nil {
+			return fmt.Errorf("%s store link: %w", e.ID, err)
+		}
+	}
+	return tx.Commit()
 }
 
 // ── Device + install-state queries ───────────────────────────────────────────

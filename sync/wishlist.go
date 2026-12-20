@@ -66,8 +66,9 @@ func SyncSteamWishlist(store *db.Store) (WishlistResult, error) {
 	}
 	fetchedTitles := batchFetchSteamNames(client, unknown)
 
-	// ── Step 5: upsert ───────────────────────────────────────────────────────
+	// ── Step 5: upsert all entries in one transaction ────────────────────────
 	keepIDs := make([]string, 0, len(items))
+	upserts := make([]db.WishlistUpsert, 0, len(items))
 	for _, item := range items {
 		appIDStr := strconv.FormatInt(item.AppID, 10)
 		id := "steam-wish-" + appIDStr
@@ -84,16 +85,18 @@ func SyncSteamWishlist(store *db.Store) (WishlistResult, error) {
 			title = "Steam App " + appIDStr
 		}
 
-		sortTitle := makeSortTitle(title)
-		if err := store.UpsertWishlistEntry(id, title, sortTitle); err != nil {
-			result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", appIDStr, err))
-			continue
-		}
-		storeURL := "https://store.steampowered.com/app/" + appIDStr
-		if err := store.UpsertWishlistStoreLink(id, "steam", appIDStr, storeURL); err != nil {
-			result.Errors = append(result.Errors, fmt.Sprintf("%s store link: %v", appIDStr, err))
-		}
-		result.Added++
+		upserts = append(upserts, db.WishlistUpsert{
+			ID:        id,
+			Title:     title,
+			SortTitle: makeSortTitle(title),
+			StoreID:   appIDStr,
+			StoreURL:  "https://store.steampowered.com/app/" + appIDStr,
+		})
+	}
+	if err := store.UpsertWishlistBatch(upserts); err != nil {
+		result.Errors = append(result.Errors, fmt.Sprintf("upsert: %v", err))
+	} else {
+		result.Added = len(upserts)
 	}
 
 	// ── Step 6: remove stale entries ─────────────────────────────────────────
